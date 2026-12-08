@@ -1,0 +1,156 @@
+name: Rust
+
+# Builds and tests the Rust crates in rust/ (cpp-sysmlv2-sys: FFI + linking, cpp-sysmlv2: safe API) against the native library.
+# The native library (target sysmlv2check-python, options as in pyproject.toml [tool.scikit-build]) is built ONCE with plain CMake and the
+# Conan dependencies of python/tools/conan_deps.py; cargo then links it through SYSMLV2_LIB_DIR (not the Cargo feature "vendored", which
+# would hide the C++ build inside cargo). Then: cargo test, cargo clippy (-D warnings), cargo doc.
+# Nothing is published here.
+#
+# The Conan packages are cached with `conan cache save/restore` (actions/cache), as in python.yml.
+on:
+  workflow_call:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "rust/**"
+      - "check/**"
+      - "filehandling/**"
+      - "kerml/**"
+      - "sysml/**"
+      - "sysmlinterfaces/**"
+      - "resources/**"
+      - "CMakeLists.txt"
+      - "conanfile.py"
+      - "python/tools/conan_deps.py"
+      - ".github/workflows/rust.yml"
+  push:
+    branches: [main]
+    paths:
+      - "rust/**"
+      - "check/**"
+      - "filehandling/**"
+      - "kerml/**"
+      - "sysml/**"
+      - "sysmlinterfaces/**"
+      - "resources/**"
+      - "CMakeLists.txt"
+      - "conanfile.py"
+      - "python/tools/conan_deps.py"
+      - ".github/workflows/rust.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    name: rust ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-x86_64,   os: ubuntu-latest,  platform: linux,   conan_arch: x86_64, lib: libsysmlv2check_native.so }
+          - { name: windows-x86_64, os: windows-latest, platform: windows, conan_arch: x86_64, lib: sysmlv2check_native.lib }
+          - { name: macos-arm64,    os: macos-14,       platform: macos,   conan_arch: armv8,  lib: libsysmlv2check_native.dylib, deployment: "11.0" }
+    env:
+      MACOSX_DEPLOYMENT_TARGET: ${{ matrix.deployment }}
+      CARGO_TERM_COLOR: always
+    defaults:
+      run:
+        shell: bash
+    steps:
+    - name: enable long paths
+      if: matrix.platform == 'windows'
+      run: git config --system core.longpaths true
+    - uses: actions/checkout@v4
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+
+    - name: Conan cache directory
+      run: |
+        if [ "${{ matrix.platform }}" = windows ]; then
+          echo "CONAN_HOME=C:\c2" >> "$GITHUB_ENV"     # short path (MAX_PATH)
+          echo "CONAN_CACHE_FILE=C:/c2-save/conan-cache.tgz" >> "$GITHUB_ENV"
+          mkdir -p /c/c2-save
+        else
+          echo "CONAN_CACHE_FILE=$HOME/conan-save/conan-cache.tgz" >> "$GITHUB_ENV"
+          mkdir -p "$HOME/conan-save"
+        fi
+    - uses: actions/cache@v4
+      id: conan-cache
+      with:
+        path: ${{ matrix.platform == 'windows' && 'C:/c2-save' || '~/conan-save' }}
+        key: conan-rust-${{ matrix.name }}-${{ hashFiles('conanfile.py', 'python/tools/conan_deps.py') }}
+        restore-keys: conan-rust-${{ matrix.name }}-
+
+    - name: install dependencies with Conan
+      env:
+        # only this step sees the secrets (not the cargo build scripts)
+        ARTIFACTORY_URL: ${{ secrets.ARTIFACTORY_URL }}
+        ARTIFACTORY_TOKEN: ${{ secrets.ARTIFACTORY_TOKEN }}
+        ARTIFACTORY_USER: ${{ secrets.ARTIFACTORY_USERNAME }}
+        # 'true' only for an exact cache hit; otherwise the Conan cache is saved again (a partial restore-keys hit gets refreshed)
+        CONAN_CACHE_HIT: ${{ steps.conan-cache.outputs.cache-hit }}
+      run: |
+        pip install --upgrade conan
+        conan profile detect --force
+        if [ -n "$ARTIFACTORY_URL" ]; then
+          conan remote add --force protestator-conan "$ARTIFACTORY_URL"
+          conan remote login -p "$ARTIFACTORY_TOKEN" protestator-conan "$ARTIFACTORY_USER"
+          conan remote remove conancenter
+        fi
+        if [ -f "$CONAN_CACHE_FILE" ]; then conan cache restore "$CONAN_CACHE_FILE" || echo "conan cache restore failed"; fi
+        if [ "${{ matrix.platform }}" = windows ]; then OUT=C:/c/o; else OUT="$PWD/build-rust/conan"; fi
+        # CMAKE_TOOLCHAIN_FILE, CMAKE_GENERATOR (+ _TOOLSET / _PLATFORM on Windows) -> $GITHUB_ENV
+        python python/tools/conan_deps.py --output-folder "$OUT" --arch ${{ matrix.conan_arch }} --format github >> "$GITHUB_ENV"
+        if [ "$CONAN_CACHE_HIT" != true ]; then rm -f "$CONAN_CACHE_FILE"; conan cache save "*/*:*" --file "$CONAN_CACHE_FILE" || echo "conan cache save failed"; fi
+
+    - name: build the native library (CMake, target sysmlv2check-python)
+      run: |
+        if [ "${{ matrix.platform }}" = windows ]; then BUILD=C:/b/rust; else BUILD="$PWD/build-rust/cmake"; fi
+        # the options of pyproject.toml ([tool.scikit-build]); CMAKE_GENERATOR etc. come from the environment (conan_deps.py)
+        # (CMake >= 3.21 reads CMAKE_TOOLCHAIN_FILE from the environment as well)
+        cmake -S . -B "$BUILD" \
+          -DCMAKE_BUILD_TYPE=Release \
+          -DBUILD_PYTHON_MODULE=ON -DBUILD_SHARED_LIBS=OFF -DBUILD_WITH_CHECK=ON \
+          -DBUILD_WITH_REST=OFF -DBUILD_WITH_SERVICES=OFF -DBUILD_WITH_ONLINE=OFF \
+          -DBUILD_TESTING=OFF -DSYSMLV2_WERROR=OFF
+        cmake --build "$BUILD" --config Release --target sysmlv2check-python --parallel 2
+        # single-config generators write to <build>/out, Visual Studio to <build>/out/Release
+        LIB_DIR=
+        for d in "$BUILD/out/Release" "$BUILD/out"; do
+          if [ -f "$d/${{ matrix.lib }}" ]; then LIB_DIR="$d"; break; fi
+        done
+        if [ -z "$LIB_DIR" ]; then
+          echo "::error::${{ matrix.lib }} not found below $BUILD/out"
+          find "$BUILD/out" -maxdepth 2 | head -50
+          exit 1
+        fi
+        if [ "${{ matrix.platform }}" = windows ]; then
+          # cargo needs an absolute path with forward slashes; Windows has no rpath: the DLL directory must be in PATH
+          echo "SYSMLV2_LIB_DIR=$(cygpath -m "$LIB_DIR")" >> "$GITHUB_ENV"
+          cygpath -w "$LIB_DIR" >> "$GITHUB_PATH"
+        else
+          echo "SYSMLV2_LIB_DIR=$LIB_DIR" >> "$GITHUB_ENV"
+        fi
+        ls -l "$LIB_DIR"
+
+    - name: install Rust
+      uses: dtolnay/rust-toolchain@stable
+      with:
+        components: clippy
+    - name: cargo test
+      working-directory: rust
+      # Only integration tests and examples get an rpath (build.rs). The other test binaries (unit tests, doc tests) also load the
+      # library: on macOS every linked dylib is recorded. Exported here, not through $GITHUB_ENV: SIP drops DYLD_* when a shell starts.
+      run: |
+        export LD_LIBRARY_PATH="$SYSMLV2_LIB_DIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+        export DYLD_FALLBACK_LIBRARY_PATH="$SYSMLV2_LIB_DIR"
+        cargo test --workspace
+    - name: cargo clippy
+      working-directory: rust
+      run: cargo clippy --workspace --all-targets -- -D warnings
+    - name: cargo doc
+      working-directory: rust
+      run: cargo doc --workspace --no-deps

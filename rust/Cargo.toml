@@ -1,0 +1,13 @@
+[workspace]
+resolver = "2"
+members = ["sysmlv2-sys", "sysmlv2"]
+
+[workspace.package]
+version = "2611.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+repository = "https://github.com/Protestator-Research/CPP-SysMLv2"
+rust-version = "1.71"
+
+[workspace.dependencies]
+serde_json = "1"

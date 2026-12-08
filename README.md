@@ -172,6 +172,11 @@ milliseconds), so keep the process or the module alive.
   cmake --build C:/b/py/build --config Release --target sysmlv2check-python
   ```
 
+* Rust: `rust/` is a Cargo workspace with the raw bindings `cpp-sysmlv2-sys` and the safe API `cpp-sysmlv2` (import name `sysmlv2`) on top of the
+  library `sysmlv2check-python` (see above). Either build that library and set `SYSMLV2_LIB_DIR` to its output directory, or enable the Cargo feature
+  `vendored`, which runs CMake from `build.rs` (git checkout and Conan toolchain required, e.g. `cd rust && cargo test --workspace --features cpp-sysmlv2/vendored -j2`).
+  CI: `.github/workflows/rust.yml`. Details: [rust/README.md](rust/README.md).
+
 ```bash
 conan install .. -o with_check=True
 conan build ..

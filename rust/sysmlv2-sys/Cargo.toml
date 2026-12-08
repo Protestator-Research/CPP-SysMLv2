@@ -1,0 +1,21 @@
+[package]
+name = "cpp-sysmlv2-sys"
+description = "Raw FFI bindings to the native sysmlv2check library (SysML v2 / KerML checker)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+links = "sysmlv2check_native"
+build = "build.rs"
+readme = "README.md"
+
+[lib]
+name = "sysmlv2_sys"
+
+[features]
+# Build the native library from the repository sources with CMake (git checkout only; needs the Conan toolchain).
+vendored = ["dep:cmake"]
+
+[build-dependencies]
+cmake = { version = "0.1", optional = true }
