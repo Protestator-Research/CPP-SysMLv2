@@ -218,6 +218,18 @@ target_compile_definitions(conformance-xmi PRIVATE
 add_test(NAME conformance-xmi COMMAND conformance-xmi)
 set_tests_properties(conformance-xmi PROPERTIES LABELS xmi)
 
+# The ids of the elements of the model libraries (KerML 1.0, 9.1): escapedName() and path(), the two id functions, the ids that the Workspace assigns to the
+# library packages of the text it parses, and the standard library parsed from its text against the ids of the official XMI files.
+add_executable(conformance-library-ids
+        src/ids/TestLibraryElementIds.cpp)
+target_link_libraries(conformance-library-ids ${CONFORMANCE_LIBRARY_LINK_LIBS})
+target_include_directories(conformance-library-ids PRIVATE ${CONFORMANCE_LIBRARY_INCLUDE_DIRS} ../sysml/include)
+target_compile_definitions(conformance-library-ids PRIVATE
+        SYSML_LIBRARY_DIR="${CMAKE_SOURCE_DIR}/resources/sysml.library"
+        SYSML_LIBRARY_XMI_DIR="${CMAKE_SOURCE_DIR}/resources/sysml.library.xmi")
+add_test(NAME conformance-library-ids COMMAND conformance-library-ids)
+set_tests_properties(conformance-library-ids PROPERTIES LABELS library-ids)
+
 # Benchmark of the InstanceManager and of the Workspace on the standard library (text and XMI). It is a tool, not a test: no add_test.
 # Usage: conformance-benchmark [--runs=N] [--only=1,2,3,4,5] [--modes=...], see src/benchmark/BenchmarkInstanceManager.cpp.
 add_executable(conformance-benchmark
@@ -234,3 +246,18 @@ target_include_directories(conformance-benchmark PRIVATE
         ../sysml/include)
 target_compile_definitions(conformance-benchmark PRIVATE
         SYSML_LIBRARY_DIR="${CMAKE_SOURCE_DIR}/resources/sysml.library")
+
+# Evaluation (sysmlv2evaluation): end-to-end tests of the Evaluator on text parsed by the real parsers (KerML and SysML), with and without
+# the standard library (text and XMI).
+if (BUILD_WITH_EVALUATION)
+    add_executable(conformance-evaluation
+            src/evaluation/TestEvaluation.cpp
+            src/support/TestHelpers.h)
+    target_link_libraries(conformance-evaluation ${CONFORMANCE_LIBRARY_LINK_LIBS} sysmlv2evaluation)
+    target_include_directories(conformance-evaluation PRIVATE ${CONFORMANCE_LIBRARY_INCLUDE_DIRS} ../evaluation/include)
+    target_compile_definitions(conformance-evaluation PRIVATE
+            SYSML_LIBRARY_DIR="${CMAKE_SOURCE_DIR}/resources/sysml.library"
+            SYSML_LIBRARY_XMI_DIR="${CMAKE_SOURCE_DIR}/resources/sysml.library.xmi")
+    add_test(NAME conformance-evaluation COMMAND conformance-evaluation)
+    set_tests_properties(conformance-evaluation PROPERTIES LABELS evaluation)
+endif ()

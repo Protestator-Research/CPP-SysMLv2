@@ -33,7 +33,7 @@ jobs:
           - { name: windows-x86_64, os: windows-latest,   platform: windows, archs: AMD64,  conan_arch: x86_64 }
           # cross build on an x64 runner (Conan -s:h arch=armv8, generator platform ARM64); the tests cannot run there
           - { name: windows-arm64,  os: windows-latest,   platform: windows, archs: ARM64,  conan_arch: armv8 }
-          - { name: macos-arm64,    os: macos-14,         platform: macos,   archs: arm64,  conan_arch: armv8,  deployment: "11.0" }
+          # - { name: macos-arm64,    os: macos-14,         platform: macos,   archs: arm64,  conan_arch: armv8,  deployment: "11.0" } Currently not supported
           # native Intel runner (macos-13 was retired by GitHub); std::filesystem needs 10.15
           - { name: macos-x86_64,   os: macos-15-intel,   platform: macos,   archs: x86_64, conan_arch: x86_64, deployment: "10.15" }
     env:
@@ -41,8 +41,6 @@ jobs:
       ARTIFACTORY_TOKEN: ${{ secrets.ARTIFACTORY_TOKEN }}
       ARTIFACTORY_USER: ${{ secrets.ARTIFACTORY_USERNAME }}
       CIBW_ARCHS: ${{ matrix.archs }}
-      # 'true' only for an exact cache hit; otherwise the Conan cache is saved again (a partial restore-keys hit gets refreshed)
-      CONAN_CACHE_HIT: ${{ steps.conan-cache.outputs.cache-hit }}
       MACOSX_DEPLOYMENT_TARGET: ${{ matrix.deployment }}
     defaults:
       run:
@@ -80,6 +78,10 @@ jobs:
         path: ${{ matrix.platform == 'linux' && '~/conan-cache' || (matrix.platform == 'windows' && 'C:/c2-save' || '~/conan-save') }}
         key: conan-wheel-${{ matrix.name }}-${{ hashFiles('conanfile.py', 'python/tools/conan_deps.py') }}
         restore-keys: conan-wheel-${{ matrix.name }}-
+    # 'true' only for an exact cache hit; otherwise the Conan cache is saved again (a partial restore-keys hit gets refreshed).
+    # The steps context is not available in the job-level env, so the value reaches the later steps through $GITHUB_ENV.
+    - name: export Conan cache hit
+      run: echo "CONAN_CACHE_HIT=${{ steps.conan-cache.outputs.cache-hit }}" >> "$GITHUB_ENV"
     - name: package version
       env:
         VERSION: ${{ inputs.version }}   # through the environment, never expanded inside the script (the value is free text)

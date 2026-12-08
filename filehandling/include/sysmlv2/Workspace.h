@@ -93,6 +93,8 @@ namespace SysMLv2::Files {
         /// The element the reference is written in and the placeholder that stands in for the target.
         std::shared_ptr<KerML::Entities::Element> context;
         std::shared_ptr<KerML::Entities::Element> placeholder;
+        /// ReferenceRole::ChainTarget: the name(s) of the type(s) of the left operand in which the name was looked up and not found.
+        std::string detail;
     };
 
     /**
@@ -106,16 +108,59 @@ namespace SysMLv2::Files {
      *  - unqualified names are looked up in the local namespace (owned members, aliases, members imported by the namespace,
      *    inherited members), then in each enclosing namespace, then in the implicit global namespace that contains the root
      *    packages of every loaded source;
+     *  - a name in the value expression of a feature (`attribute x : T = n + 1;`) is looked up from the namespace that owns the feature, not in the
+     *    feature itself: the members that `x` has through its type `T`, and the features nested in `x`, are not visible there (this is what the
+     *    pilot implementation binds, and a change of behaviour: earlier versions started the lookup in `x`);
      *  - imports (`import A::*;`, `import A::**;`, `import A::x;`), their visibility (only public imports are re-exported,
      *    `import all` ignores member visibility), aliases and short names (`<kg>`) are honoured; quoted names are compared
      *    without their quotes.
      * References that cannot be resolved keep a placeholder element and are reported by unresolvedReferences().
      * The workspace can be extended and resolve() called again; already resolved references are kept.
+     *
+     * Limits of a text (text sources: KerML and SysML v2; XMI is not affected). A text that exceeds one of them is not read: its source has no
+     * elements and one syntax error (ErrorType::SYNTAX_ERROR) whose message names the limit ("nesting too deep", "text too large for the stack" or
+     * "look-ahead budget exceeded"), at the position where the limit was exceeded. The limits only count (nesting levels, tokens), never time, so that a text gives the same result in every build and on every machine.
+     * They are constants of the library, not options.
+     *  - Nesting: the recursion of the parser may be 10000 levels deep, and the finished parse tree 200000 (the levels are the rules of the grammar:
+     *    about 1 per term of a sum or of a feature chain, about 3 per parenthesis or per package; the elements of a sequence `(a, b, c)` count one
+     *    level each in the tree, as the model nests their `,` operators). This holds where the text is parsed on the thread with a large stack
+     *    (512 MB), which the workspace makes for it. The limits follow the stack that was obtained: with 128 MB 10000 and 58000 levels, with 32 MB
+     *    6400 and 14600 (the same stack is used for all workers of one addTexts()). Where no such thread can be made, the text is parsed on the
+     *    calling thread and the limits follow what is left of its stack, measured when the parse starts (less 64 KB for the rest of the work; for 1 MB
+     *    201 and 455, for 256 KB 36 and 82); where that cannot be measured, as in WebAssembly, 1 MB is assumed (the recursion there is also bounded
+     *    by the native stack of the JavaScript engine, about 1 MB in V8: larger values need to be measured in the target engine). The limits are a
+     *    stack divided by 5200 bytes for the recursion and by 2300 bytes for the tree, 4 times the measured cost of a level in an unoptimized build.
+     *    A text exceeds a limit with the message "nesting too deep" (recursion) or "text too large for the stack" (tree: a chain or sequence of that
+     *    many terms). A sum, a sequence or a feature chain of 50000 terms, 5000
+     *    negations and every text of the standard library (nested 72 levels at most) are inside the limits on the 512 MB stack. Everything after the parse (indexing and resolving the names, writing
+     *    XMI, serialising to JSON, releasing the model) is iterative or runs on the thread with the large stack, whatever the nesting of an
+     *    accepted text.
+     *  - Look-ahead: the cost of the parser's look-ahead through a nested text grows with the square of the nesting. It is counted in units (a token read
+     *    ahead counts 1, plus 1 for every bracket, `if` or prefix operator that is open at it): one decision may use 1 million units, and all
+     *    decisions of a text together 60 per token of the text plus 10 million. The standard library needs at most 5.3 per token, 15000 in total and
+     *    1600 for one decision (all other test data less); the limits are 11, 650 and 610 times that. They do not bound the size of a flat text: a
+     *    package of 200000 tokens, a sum, sequence or chain of 50000 terms are read. They never stop a text that I know of before the limits of the nesting
+     *    do; they are the guard for the shapes that I do not know. A text that exceeds one is rejected with the message "look-ahead budget exceeded".
+     *  - Feature chains: the references of a chain `a.b.c` carry the text of the chain up to each link, which takes memory and time that grow
+     *    with the square of its length. Beyond 512 links (a left operand of more than 1024 tokens) the features of the further links are not
+     *    resolved (as for `f(x).b`), and one warning (ErrorType::WARNING) says so; the text is read all the same.
+     * The thread of the caller needs no large stack for any of it.
+     * Prediction caches: the generated parsers of a language share their prediction caches (DFA and contexts) between all instances in the process.
+     * After a text that was rejected, or that needed an unusually long look-ahead (a prediction of more than 2000 units), the workspace empties the
+     * caches of its language at once, so that their memory is given back and no deep chain of contexts is left for the end of the process (the runtime
+     * frees it recursively). So does a parse that is abandoned (deadline, cancellation) after such a look-ahead; one that is abandoned without it leaves
+     * the caches alone. Every parse of the workspace (also Parser::parse*) holds a lock of its language shared; the cleanup takes it exclusively, i.e. it
+     * waits for the parses of that language that are running. Whether parses that start meanwhile wait for the cleanup depends on the lock of the
+     * platform (with a reader-preferring lock, as the one of glibc, they do not). A program that uses KerMLParser or SysMLv2Parser directly in the
+     * same process must not parse while a workspace may clean up (parse through the workspace instead).
+     * Writing XMI: with the default indentation the file has one indentation step per level of nesting on every line, i.e. its size grows with the
+     * square of the nesting of the model (a model that is 8000 levels deep: gigabytes); XmiWriteOptions::indent = "" writes it without.
      */
     class SYSMLV2FILE_EXPORT Workspace {
     public:
         Workspace();
         ~Workspace();
+
         Workspace(const Workspace&) = delete;
         Workspace& operator=(const Workspace&) = delete;
 
@@ -167,6 +212,25 @@ namespace SysMLv2::Files {
          * @throws std::out_of_range if @p source is not the index of a source.
          */
         void setSourceLevel(size_t source, int level);
+
+        /**
+         * The base of the URLs that the ids of the packages of the library packages that are not declared `standard` are made of
+         * (KerML::Entities::vendorPackageId()): the id of such a top-level package is the name based UUID (version 5) of the base followed by the name of
+         * the package, in the namespace of the URLs, and what it owns gets the UUID of its path in the namespace of that id. The default is
+         * "https://sysml.protestator-research.com/"; a vendor replaces it with its own. The base is the same for KerML and SysML sources. An empty string is the
+         * default; a base that does not end with "/" gets one ("https://example.org/sysml" is "https://example.org/sysml/"); the stored value is the normalised one.
+         * The packages that are declared `standard` always use the URLs of the OMG. The new base is used by the next resolve(), which assigns the ids of
+         * the sources that were parsed already again (until then they have the ids of the old base); sources that are added later use it when they are parsed.
+         * Set it before the library sources are added to be sure that nobody sees an id of the old base.
+         *
+         * The ids of the library elements are assigned when a source is parsed and again by resolve(); they are final after resolve() (the
+         * name of an element can come from a reference that is only resolved then, for example the name of a feature that redefines another one,
+         * and an id that a source shares with an earlier source is taken away from the later one then). Elements that no name identifies keep random ids.
+         * Whoever indexes the elements by id has to do it after resolve().
+         */
+        void setLibraryVendorBase(const std::string& base);
+        /// The base of the URLs of the packages of the library packages that are not standard (see setLibraryVendorBase()), normalised.
+        const std::string& libraryVendorBase() const;
         /// The level of a source (see setSourceLevel()).
         int sourceLevel(size_t source) const;
 
@@ -182,7 +246,10 @@ namespace SysMLv2::Files {
          * Assumption: the other sources do not refer to the elements of the replaced source (a standard library does not
          * refer to a user model). A reference of another source that was resolved to an element of the old source keeps
          * that (now detached) element, and an unresolved reference of another source may be resolved to an element of the
-         * new source by the next resolve(). Replace such sources together, or build a new Workspace.
+         * new source by the next resolve(). Replace such sources together, or build a new Workspace. The ids of the library elements
+         * (setLibraryVendorBase()) that rest on such a reference are the same: an element of another source that is named after a feature
+         * it redefines keeps the id of the old name until that source is parsed again (they differ from those of a Workspace that is built
+         * from the same texts).
          *
          * Cost: if every other source has a lower level (setSourceLevel()) than all the sources that were replaced since the last
          * resolve() (a document above its libraries), the next resolve() only takes the old versions out of the name index and indexes
