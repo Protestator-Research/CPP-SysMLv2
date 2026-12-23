@@ -51,7 +51,7 @@ jobs:
         include:
           - { name: linux-x86_64,   os: ubuntu-latest,  platform: linux,   conan_arch: x86_64, lib: libsysmlv2check_native.so }
           - { name: windows-x86_64, os: windows-latest, platform: windows, conan_arch: x86_64, lib: sysmlv2check_native.lib }
-          - { name: macos-arm64,    os: macos-14,       platform: macos,   conan_arch: armv8,  lib: libsysmlv2check_native.dylib, deployment: "11.0" }
+          - { name: macos-arm64,    os: macos-latest,   platform: macos,   conan_arch: armv8,  lib: libsysmlv2check_native.dylib, deployment: "11.0" }
     env:
       MACOSX_DEPLOYMENT_TARGET: ${{ matrix.deployment }}
       CARGO_TERM_COLOR: always
