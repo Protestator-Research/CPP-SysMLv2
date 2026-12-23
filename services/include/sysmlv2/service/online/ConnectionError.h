@@ -5,10 +5,15 @@
 #pragma once
 
 #include <stdexcept>
+#include <string>
 
 #include <sysmlv2/service/sysmlv2service_global.h>
 
 namespace SysMLv2::API::EXCEPTIONS {
+    /**
+     * The values are the numbers of CURLcode (curl.h). OBSOLETE_57 is the number that libcurl has retired, kept so that
+     * the numbers after it are right. ConnectionError.cpp checks the numbers against curl.h at compile time.
+     */
     enum SYSMLV2SERVICE_EXPORT CONNECTION_ERROR_TYPE {
         UNSUPPORTED_PROTOCOL = 1,
         FAILED_INIT,
@@ -56,6 +61,7 @@ namespace SysMLv2::API::EXCEPTIONS {
         SSL_ENGINE_SETFAILED,
         SEND_ERROR,
         RECV_ERROR,
+        OBSOLETE_57,
         SSL_CERTPROBLEM,
         SSL_CIPHER,
         PEER_FAILED_VERIFICATION,
@@ -95,7 +101,8 @@ namespace SysMLv2::API::EXCEPTIONS {
         PROXY,
         SSL_CLIENTCERT,
         UNRECOVERABLE_POLL,
-        TOO_LARGE
+        TOO_LARGE,
+        ECH_REQUIRED
     };
     /**
      * Thrown if a request could not be performed at all (host not reachable, timeout, TLS problem, ...), in contrast
@@ -115,6 +122,14 @@ namespace SysMLv2::API::EXCEPTIONS {
          * @return The error of the network stack that caused the exception.
          */
         CONNECTION_ERROR_TYPE errorType() const noexcept;
+
+        /**
+         * For errors that need a more specific text than the one of the error type (also used by derived exceptions).
+         * @param errorType The error of the network stack.
+         * @param message The text that what() returns.
+         */
+        ConnectionError(CONNECTION_ERROR_TYPE errorType, const std::string& message);
+
     private:
         CONNECTION_ERROR_TYPE ErrorType;
     };

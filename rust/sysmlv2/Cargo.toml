@@ -1,0 +1,21 @@
+[package]
+name = "cpp-sysmlv2"
+description = "Safe Rust API for checking and parsing SysML v2 / KerML text with the native sysmlv2check library"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+build = "build.rs"
+readme = "README.md"
+
+[lib]
+name = "sysmlv2"
+
+[features]
+# Build the native library from the repository sources (see ../sysmlv2-sys/README.md).
+vendored = ["cpp-sysmlv2-sys/vendored"]
+
+[dependencies]
+cpp-sysmlv2-sys = { path = "../sysmlv2-sys", version = "2611.1.0" }
+serde_json = { workspace = true }
