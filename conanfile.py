@@ -33,6 +33,9 @@ class CPPSysMLRecipe(ConanFile):
         self.requires("date/3.0.5")
         if self.options.with_online:
             self.requires("libcurl/[>=8.4.0 <9]")
+            # The fingerprint of server certificates and the pinned certificate need OpenSSL (the TLS library of libcurl, see
+            # configure). The range is the one of libcurl, so a consumer may pin an exact version such as openssl/3.6.5.
+            self.requires("openssl/[>=3 <4]")
         self.requires("antlr4-cppruntime/4.13.2", transitive_headers=True)
 
     def config_options(self):
@@ -42,6 +45,11 @@ class CPPSysMLRecipe(ConanFile):
     def validate(self):
         if self.options.with_services and not self.options.with_rest:
             raise ConanInvalidConfiguration("with_services=True needs with_rest=True (sysmlv2service links sysmlv2rest)")
+        if self.options.with_online:
+            # libcurl has to use OpenSSL: the certificate functions compare the SSL objects of libcurl with the OpenSSL that is
+            # linked here (the recipe sets the option in configure(), a consumer could still override it).
+            if str(self.dependencies["libcurl"].options.with_ssl) != "openssl":
+                raise ConanInvalidConfiguration("with_online=True needs libcurl/*:with_ssl=openssl (certificates are read and compared with OpenSSL)")
         if self.options.with_check and not self.options.with_parsing:
             raise ConanInvalidConfiguration("with_check=True needs with_parsing=True")
 
@@ -50,6 +58,9 @@ class CPPSysMLRecipe(ConanFile):
             # date is only used through date/date.h (REST entities). Its time zone library, which the default build of the
             # package links, needs libcurl; the header-only variant needs nothing.
             self.options["date/*"].header_only = True
+        if self.options.with_online:
+            # checkServerCertificate / performHttpRequest read and compare certificates with OpenSSL: libcurl has to use it.
+            self.options["libcurl/*"].with_ssl = "openssl"
         if self.options.shared:
             self.options["boost/*"].shared = True
             self.options["nlohmann_json/*"].shared = True
@@ -58,6 +69,7 @@ class CPPSysMLRecipe(ConanFile):
             self.options["gtest/*"].shared = True
             if self.options.with_online:
                 self.options["libcurl/*"].shared = True
+                self.options["openssl/*"].shared = True
             self.options["antlr4-cppruntime/*"].shared = True
         else:
             self.options["boost/*"].shared = False
@@ -67,6 +79,7 @@ class CPPSysMLRecipe(ConanFile):
             self.options["gtest/*"].shared = False
             if self.options.with_online:
                 self.options["libcurl/*"].shared = False
+                self.options["openssl/*"].shared = False
             self.options["antlr4-cppruntime/*"].shared = False
 
     def layout(self):

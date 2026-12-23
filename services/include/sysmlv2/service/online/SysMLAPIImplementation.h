@@ -34,7 +34,9 @@ namespace SysMLv2::API {
      * Implements the Protocol of the SysMLv2 API Standard.
      *
      * All requests are performed with a bearer token that is obtained by loginUserWithPassword. Every method that
-     * talks to the server throws SysMLv2::API::EXCEPTIONS::ConnectionError if the connection itself fails and
+     * talks to the server throws SysMLv2::API::EXCEPTIONS::ConnectionError if the connection itself fails (a
+     * certificate that is not accepted throws its subclass SysMLv2::API::EXCEPTIONS::CertificateError, see
+     * setAcceptedCertificate and checkServerCertificate) and
      * SysMLv2::API::EXCEPTIONS::HTTPException if the server answers with a status outside of 2xx. No state of a
      * request is kept between calls, thus the const-free methods are safe to be called one after another from the
      * same instance.
@@ -183,6 +185,27 @@ namespace SysMLv2::API {
          */
         std::string deleteCustomRequest(std::string const& endpoint, std::string const& barrierString);
 
+        /**
+         * Sets the certificate the user accepted for this server. If the server address starts with https:// and the
+         * fingerprint is not empty, every request accepts only a server whose certificate has exactly this SHA-256
+         * fingerprint (host name and validity are not checked then, but no other certificate passes either). Without
+         * a fingerprint (the default) the normal verification applies, as before. The accepted certificate does not
+         * work through an HTTPS proxy (plain http proxies, which only forward the TLS connection, are fine): the
+         * request then fails with a ConnectionError that is no CertificateError. A fingerprint together with an
+         * http:// server address makes every request fail with UNSUPPORTED_PROTOCOL before anything is sent.
+         *
+         * Not synchronised: call it before the object is shared between threads (the requests read the value).
+         * @param sha256 The SHA-256 fingerprint of the whole certificate in any notation of
+         *               normalizeCertificateFingerprint (ServerCertificate.h), empty to remove it. A malformed value
+         *               accepts nothing: every request fails with CertificateError.
+         */
+        void setAcceptedCertificate(std::string sha256);
+
+        /**
+         * @return The fingerprint set with setAcceptedCertificate, empty if none.
+         */
+        const std::string& acceptedCertificate() const noexcept;
+
     private:
         /**
          * The result of a finished HTTP request.
@@ -201,6 +224,7 @@ namespace SysMLv2::API {
          * @param payload The body of the request (POST, PUT).
          * @param barrierString The bearer token, the Authorization header is only sent if it is not empty.
          * @return The response if the status is 2xx.
+         * @throws EXCEPTIONS::CertificateError if the certificate of the server is not accepted.
          * @throws EXCEPTIONS::ConnectionError if curl fails.
          * @throws EXCEPTIONS::HTTPException if the status is outside of 2xx.
          */
@@ -220,8 +244,7 @@ namespace SysMLv2::API {
          */
         std::string performPagedGet(const std::string& endpoint, const std::string& barrierString, bool onlyIfArray = false);
 
-        static size_t WriteBufferCallback(char *contents, size_t size, size_t nmemb, void* userp);
-
         std::string ServerAddress;
+        std::string AcceptedCertificate;
     };
 }

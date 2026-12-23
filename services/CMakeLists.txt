@@ -14,17 +14,28 @@ set(API_HEADER
         include/sysmlv2/service/implementation/InstanceManager.h)
 
 set(ONLINE_HEADER
+        include/sysmlv2/service/online/CertificateError.h
         include/sysmlv2/service/online/ConnectionError.h
         include/sysmlv2/service/online/HttpException.h
+        include/sysmlv2/service/online/HttpRequest.h
         include/sysmlv2/service/online/NotEnoughMemoryError.h
         include/sysmlv2/service/online/HttpReturnCodes.h
         include/sysmlv2/service/online/LinkHeader.h
+        include/sysmlv2/service/online/ServerCertificate.h
         include/sysmlv2/service/online/StatusCode.h
         include/sysmlv2/service/online/SysMLAPIImplementation.h)
 
+# Private to the library (not installed): helpers that are shared by the libcurl / OpenSSL code.
+set(ONLINE_PRIVATE_HEADER
+        src/sysmlv2/service/online/CertificateSupport.h
+        src/sysmlv2/service/online/CurlCommon.h)
+
 set(ONLINE_SOURCE
+        src/sysmlv2/service/online/CertificateError.cpp
         src/sysmlv2/service/online/ConnectionError.cpp
         src/sysmlv2/service/online/HttpException.cpp
+        src/sysmlv2/service/online/HttpRequest.cpp
+        src/sysmlv2/service/online/ServerCertificate.cpp
         src/sysmlv2/service/online/NotEnoughMemoryError.cpp
         src/sysmlv2/service/online/SysMLAPIImplementation.cpp)
 
@@ -41,9 +52,13 @@ add_library(sysmlv2service
         src/sysmlv2/service/StandardLibraryTable.h)
 
 if(BUILD_WITH_ONLINE)
+    # OpenSSL is only needed here: the fingerprint of a server certificate and the pinned certificate (HttpRequest.cpp,
+    # ServerCertificate.cpp). It is the TLS library of libcurl (conanfile.py sets libcurl/*:with_ssl=openssl). Its
+    # headers are private, no OpenSSL type appears in the installed headers.
     find_package(CURL REQUIRED)
-    target_sources(sysmlv2service PRIVATE ${ONLINE_HEADER} ${ONLINE_SOURCE})
-    target_link_libraries(sysmlv2service CURL::libcurl)
+    find_package(OpenSSL REQUIRED)
+    target_sources(sysmlv2service PRIVATE ${ONLINE_HEADER} ${ONLINE_PRIVATE_HEADER} ${ONLINE_SOURCE})
+    target_link_libraries(sysmlv2service CURL::libcurl OpenSSL::SSL OpenSSL::Crypto)
 endif()
 
 target_link_libraries(sysmlv2service

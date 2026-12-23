@@ -84,6 +84,39 @@ library that needs libcurl. With `BUILD_WITH_ONLINE=OFF` (`conan install .. -o w
 libcurl requirement is dropped from the Conan recipe (`date`, which is only used by the REST entities through `date/date.h`, is switched to its header-only
 variant, because its time zone library needs libcurl, too), and the remaining services such as `InstanceManager` work as before. The default is ON, so nothing changes for existing users.
 
+With `BUILD_WITH_ONLINE=ON` the library also needs **OpenSSL** (Conan: `openssl/[>=3 <4]`, the same range as `libcurl`, so a consumer may pin an exact
+version such as `openssl/3.6.5`; CMake: `find_package(OpenSSL)`, the targets `OpenSSL::SSL` and `OpenSSL::Crypto`). The recipe sets `libcurl/*:with_ssl=openssl`,
+because libcurl has to use the same TLS library. `openssl` is `shared` together with the
+other packages (`-o "&:shared=False"` makes it static). OpenSSL is private to the library: no OpenSSL type or header is part of the installed headers. Builds with
+`with_online=False` (Python, Rust, WebAssembly) do not need OpenSSL.
+
+The online part contains the handling of servers with a certificate that is not officially valid (self-signed, unknown issuer, expired, wrong host name):
+
+* `checkServerCertificate(serverAddress, acceptedSha256, caFile, isCancelled)` (`ServerCertificate.h`) does only a TLS handshake (`CURLOPT_CONNECT_ONLY`), so no
+  HTTP request and no credentials are sent. It answers `Trusted` (normal verification succeeded, also for `http://` addresses, which are not contacted),
+  `Accepted` (not valid, but the fingerprint is the accepted one) or `Untrusted` (`Changed` if an accepted fingerprint was given and the certificate is another one),
+  together with the data of the certificate (`CertificateInfo`: SHA-256 fingerprint, subject, issuer, validity, DNS and IP alternative names, reason).
+* The trust is the **SHA-256 over the DER encoding of the whole leaf certificate**, written as 32 upper-case hex pairs separated by colons (`AB:CD:...`).
+  `normalizeCertificateFingerprint` accepts upper and lower case, colons and white space. A fingerprint that is not exactly 64 hex digits matches nothing (fail closed).
+  A new certificate for the same key has another fingerprint and has to be accepted again.
+* `performHttpRequest(HttpRequestParameters)` (`HttpRequest.h`) performs one request (GET without, POST/PUT with a body, a cancel callback) and returns status, body and raw
+  headers also for a status outside of 2xx. With `AcceptedCertificateSha256` only a server with exactly this certificate is accepted (the chain verification is replaced by the
+  fingerprint comparison, the host name is not checked in this mode only); without it the behaviour is the normal verification, exactly as before.
+  `SysMLAPIImplementation::setAcceptedCertificate` does the same for all its requests.
+* A certificate that is not accepted throws `EXCEPTIONS::CertificateError` (derived from `ConnectionError`, `errorType()` is `PEER_FAILED_VERIFICATION`) during the
+  handshake, before anything of the HTTP request (token, password) is sent.
+* One handshake only: `checkServerCertificate` makes a single handshake with the normal verification and reads the certificate that this handshake judged
+  (no second handshake, so the reported certificate is the one that was rejected). The scheme is judged as libcurl does (`https:/host` is https, an address without
+  scheme is http and returns `Trusted` without a connection); a malformed address throws `ConnectionError` `URL_FORMAT`.
+* Proxies: a plain `http://` proxy (CONNECT tunnel) works in all modes. An HTTPS proxy works for ordinary verified requests, but libcurl runs the same TLS callbacks for it, so
+  its certificate must never be taken for the one of the server: `checkServerCertificate` and requests with an accepted certificate throw a `ConnectionError` of type `PROXY`
+  (never a `CertificateError`) if the HTTPS proxy is involved in a failure; an accepted certificate cannot be used through an HTTPS proxy.
+* Requests are limited to the protocols `http` and `https`; with an accepted certificate only to `https` (an `http://` URL fails before anything is sent).
+* libcurl must use the same OpenSSL as the library (`conanfile.py` `validate()` rejects `libcurl/*:with_ssl` other than `openssl`; at run time the versions are compared).
+  If they differ, `checkServerCertificate` and requests with an accepted certificate throw a `ConnectionError`; ordinary verified requests keep working.
+* `SysMLAPIImplementation::setAcceptedCertificate` is not synchronised: call it before the object is shared between threads.
+* `CONNECTION_ERROR_TYPE` has the numbers of `CURLcode` (checked against `curl.h` at compile time in `ConnectionError.cpp`); `PEER_FAILED_VERIFICATION` is 60.
+
 ##### sysmlv2check
 
 `sysmlv2check` (`check/`, `BUILD_WITH_CHECK=ON`, requires `BUILD_WITH_PARSING`) checks a SysML v2 text and answers with JSON diagnoses

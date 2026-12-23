@@ -26,9 +26,12 @@ add_executable(conformance-test
         src/TestRestDeserializer.cpp
 )
 
-# The pagination tests need the online part of the services (SysMLAPIImplementation).
+# The pagination tests need the online part of the services (SysMLAPIImplementation). The certificate tests create their
+# certificates with OpenSSL (the TLS library of libcurl) and run a TLS server on 127.0.0.1 (POSIX only, see the file).
 if(BUILD_WITH_ONLINE)
-    target_sources(conformance-test PRIVATE src/TestOnlinePagination.cpp)
+    find_package(OpenSSL REQUIRED)
+    target_sources(conformance-test PRIVATE src/TestOnlinePagination.cpp src/TestServerCertificate.cpp)
+    target_link_libraries(conformance-test OpenSSL::SSL OpenSSL::Crypto)
 endif()
 
 # TestRestAPI.cpp (unchanged tests) deliberately uses the deprecated ProjectRequest API to prove it keeps working.
