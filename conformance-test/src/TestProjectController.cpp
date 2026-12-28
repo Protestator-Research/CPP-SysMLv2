@@ -656,6 +656,21 @@ const std::map<std::string, std::string>& allowedQualifiedNameDifferences() {
     };
     return allowed;
 }
+
+/// "<qualified name> <metaclass>" -> how many more elements the text library has than the XMI library. SysML-v2-Release 2026-09 changed Flows.sysml (new
+/// ends of Message and messages, `messages` is an action instead of a message), but the XMI files of the release are still the ones of 2026-07, also in
+/// 2026-10. The numbers are exact, so the test fails when the XMI files catch up: remove the entries then. (`Flows::source` is Flows::Message::source: a
+/// FlowDefinition or FlowUsage is a relationship, which gets no qualified name and adds no segment. So the FlowUsage `messages` of the XMI has none.)
+const std::map<std::string, size_t>& elementsMissingInOfficialXmi() {
+    static const std::map<std::string, size_t> missing = {
+        {"Flows::messages ActionUsage", 1},
+        {"Flows::messages::source OccurrenceUsage", 1},
+        {"Flows::messages::target OccurrenceUsage", 1},
+        {"Flows::source OccurrenceUsage", 1},
+        {"Flows::target OccurrenceUsage", 1},
+    };
+    return missing;
+}
 }
 
 TEST(InstanceManagerFormats, TextAndXmiAssignTheSameQualifiedNamesToAllElements) {
@@ -686,7 +701,8 @@ TEST(InstanceManagerFormats, TextAndXmiAssignTheSameQualifiedNamesToAllElements)
         EXPECT_EQ(keysOf(xmi.getUnresolvedReferences()), keysOf(text.getUnresolvedReferences()));
 
         const auto textCounts = qualifiedNameCounts(text.getElements());
-        const auto xmiCounts = qualifiedNameCounts(xmi.getElements());
+        auto xmiCounts = qualifiedNameCounts(xmi.getElements());
+        for (const auto& [key, count] : elementsMissingInOfficialXmi()) xmiCounts[key] += count;
         elementsCompared += text.getElements().size();
         for (const auto& [key, count] : textCounts) {
             if (allowedQualifiedNameDifferences().count(key) != 0) {
@@ -721,7 +737,13 @@ TEST(InstanceManagerFormats, TextAndXmiAssignTheSameQualifiedNamesToAllElements)
                 }
                 return found;
             };
-            EXPECT_EQ(describe(xmi), describe(text)) << "findAllElementsWithDeclaredName(" << declared << ")";
+            auto expected = describe(xmi);
+            for (const auto& [key, count] : elementsMissingInOfficialXmi()) {
+                const std::string qualified = key.substr(0, key.rfind(' '));
+                if (qualified.substr(qualified.rfind("::") + 2) != declared) continue;
+                for (size_t i = 0; i < count; ++i) expected.insert(key);
+            }
+            EXPECT_EQ(expected, describe(text)) << "findAllElementsWithDeclaredName(" << declared << ")";
             ++nameLookups;
         }
     }
