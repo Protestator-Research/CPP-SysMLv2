@@ -627,12 +627,22 @@ TEST(LibraryElementIdsWorkspace, NoIdIsSharedBetweenSources) {
 // ---------------------------------------------------------------------------------------------------------------------
 
 /// How many of the official ids the text model has, and on which kind of element.
+/// Differences between the text library and the official XMI files that come from the release itself: SysML-v2-Release 2026-09 changed Flows.sysml
+/// (new ends of Message and messages, `messages` is an action instead of a message), but the XMI files are still the ones of 2026-07, also in 2026-10.
+/// Both lists are compared exactly, so the test fails when the XMI files catch up: remove the entries then (and the one in expected_xmi_diffs.txt).
+const std::set<std::string> kPathsMissingInOfficialXmi{
+    "Flows::Message::source",  "Flows::Message::source/owningMembership",  "Flows::Message::target",  "Flows::Message::target/owningMembership",
+    "Flows::messages::source", "Flows::messages::source/owningMembership", "Flows::messages::target", "Flows::messages::target/owningMembership"};
+const std::set<std::string> kPathsOfAnotherMetaclassInOfficialXmi{"Flows::messages"};
+
 struct Counter {
     size_t total = 0;
     /// The text model has the id on an element of the same metaclass.
     size_t sameMetaclass = 0;
     /// The text model has the id, but on an element of another metaclass (the id is the one of another thing: not a match).
     size_t otherMetaclass = 0;
+    /// The paths of these elements of the text model.
+    std::set<std::string> otherMetaclassPaths;
     /// Of the ids on an element of the same metaclass, the ones whose element has not the path that the XML gives (checked where the XML gives one).
     size_t pathMismatch = 0;
     std::vector<std::string> misses;
@@ -647,7 +657,10 @@ struct Counter {
             }
             return;
         }
-        if (found) ++otherMetaclass;
+        if (found) {
+            ++otherMetaclass;
+            otherMetaclassPaths.insert(found->path());
+        }
         if (misses.size() < 8) misses.push_back((found ? "on a " + found->getType() + ": " : std::string("absent: ")) + description);
     }
     double rate() const { return total == 0 ? 1.0 : static_cast<double>(sameMetaclass) / static_cast<double>(total); }
@@ -759,7 +772,7 @@ struct Comparison {
     double passSeconds = 0;
     /// The ids of the text library that are not random (version 4) and are not an id of the official files.
     size_t standardIds = 0;
-    size_t standardIdsNotOfficial = 0;
+    std::set<std::string> pathsNotOfficial;
 
     Comparison() {
         // (no id is assigned here: the ids are the ones that the Workspace assigned while it parsed and resolved)
@@ -785,7 +798,7 @@ struct Comparison {
         for (const auto& [id, element] : textById) {
             if (isRandomId(element->elementIdAsUUID())) continue;
             ++standardIds;
-            if (officialIds.count(id) == 0) ++standardIdsNotOfficial;
+            if (officialIds.count(id) == 0) pathsNotOfficial.insert(element->path());
         }
         const auto textElement = [this](const std::string& id) -> ElementPtr {
             const auto found = textById.find(id);
@@ -896,10 +909,12 @@ TEST(LibraryElementIdsStandardLibrary, TheIdsOfTheTextAgreeWithTheOfficialXmi) {
     std::cout << "text library: " << result.textById.size() << " elements, parsed, resolved and identified in " << result.textSeconds
               << " s (a second resolve() with an assignment pass over all sources: " << result.passSeconds << " s); XMI library: " << result.xmiElements << " elements\n";
     size_t all = 0, allSame = 0, allOther = 0;
+    std::set<std::string> otherMetaclassPaths;
     const auto print = [&](const std::string& name, const Counter& counter) {
         all += counter.total;
         allSame += counter.sameMetaclass;
         allOther += counter.otherMetaclass;
+        otherMetaclassPaths.insert(counter.otherMetaclassPaths.begin(), counter.otherMetaclassPaths.end());
         std::cout << "    " << name << ": " << counter.sameMetaclass << " of " << counter.total << " ids on an element of the same metaclass ("
                   << counter.rate() * 100 << " %), " << counter.otherMetaclass << " on an element of another metaclass, "
                   << counter.total - counter.sameMetaclass - counter.otherMetaclass << " not in the text model, " << counter.pathMismatch
@@ -924,16 +939,19 @@ TEST(LibraryElementIdsStandardLibrary, TheIdsOfTheTextAgreeWithTheOfficialXmi) {
                                  "result parameter (implied name)", "owning membership of a result parameter (implied name)"}) {
         const Counter& counter = result.counters[category];
         EXPECT_GT(counter.total, 0u) << category;
-        EXPECT_EQ(counter.sameMetaclass, counter.total) << category;
+        // (every id is in the text model; the ones on an element of another metaclass are compared with the known ones below)
+        EXPECT_EQ(counter.sameMetaclass + counter.otherMetaclass, counter.total) << category;
         // (and the path of the element, which the id is made of, is the one that the XML gives, where it gives one)
         EXPECT_EQ(counter.pathMismatch, 0u) << category;
     }
-    // Every id of the text library that is not random is an id of the official files (no id of an element that the official model does not have).
-    std::cout << "  ids of the text library that are not random: " << result.standardIds << ", of which not in the official files: " << result.standardIdsNotOfficial << "\n";
+    // Every id of the text library that is not random is an id of the official files (no id of an element that the official model does not have),
+    // except for the elements that the official files do not have yet.
+    std::cout << "  ids of the text library that are not random: " << result.standardIds << ", of which not in the official files: " << result.pathsNotOfficial.size() << "\n";
     EXPECT_GT(result.standardIds, 0u);
-    EXPECT_EQ(result.standardIdsNotOfficial, 0u);
-    // No official id is on an element of another metaclass, anywhere.
-    EXPECT_EQ(allOther, 0u);
+    EXPECT_EQ(result.pathsNotOfficial, kPathsMissingInOfficialXmi);
+    // No official id is on an element of another metaclass, anywhere, except for the known ones.
+    EXPECT_EQ(otherMetaclassPaths, kPathsOfAnotherMetaclassInOfficialXmi);
+    EXPECT_EQ(allOther, kPathsOfAnotherMetaclassInOfficialXmi.size());
     // The gap: the unnamed elements and relationships keep their random ids (getsPositionalId() in LibraryElementIds.cpp), so their official ids are not in the text model.
     std::cout << "  official ids that the text model does not have (the unnamed elements and relationships, known gap): " << all - allSame - allOther << " of " << all << "\n";
 }

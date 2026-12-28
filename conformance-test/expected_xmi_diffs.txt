@@ -3,5 +3,8 @@
 # A file that is not listed must have 0 differences. More differences than listed fails, fewer fails as well ("update the list"),
 # so that a fix cannot get lost again. Regenerate with XMI_DIFF_COUNTS_OUT=<file>.
 #
-# No file is listed: all 94 library files (21 Systems Library, 37 Domain Libraries, 36 Kernel Libraries) have 0 differences.
+# 93 of the 94 library files (21 Systems Library, 37 Domain Libraries, 36 Kernel Libraries) have 0 differences.
+# Flows.sysml: not a defect of the parser. SysML-v2-Release 2026-09 changed the text (new ends of Message and messages, `messages` is an
+# action), but the XMI files of the release are still the ones of 2026-07 (also in 2026-10). Remove the entry when they are updated.
 # The categories that are excluded on purpose are documented in support/ModelDiff.h (kChainReason, documentedXmiExclusions()).
+library/SystemsLibrary/Flows.sysml: 45
