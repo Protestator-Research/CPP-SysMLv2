@@ -1,0 +1,10 @@
+// expect: 9 construct:reference-to-relationship-annotation
+// reason: an annotation in a relationship body cannot be referenced
+diagram general-view {
+    package-with-name-inside p1 { A }
+    package-with-name-inside p2 { B }
+    binary-dependency d1 (p1 -> p2)
+    documentation-node n1 { «doc» N /* n */ }
+    annotation-link l1 (n1 -> d1)
+    binary-dependency d2 (p1 -> n1)
+}

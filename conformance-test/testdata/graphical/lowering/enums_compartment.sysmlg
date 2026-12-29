@@ -1,0 +1,13 @@
+// rows: compartment:enums-compartment
+// follows: Table 6, row 'Enums Compartment' (first form)
+diagram general-view {
+    enumeration-def n1 {
+        «enum def» EnumerationDef1
+        enums-compartment {
+            enum1;
+            enum2;
+            enum3 = 3;
+            …
+        }
+    }
+}

@@ -1,0 +1,15 @@
+// rows: compartment:directed-features-compartment, construct:directed-visibility, construct:derived-entry
+// follows: graphical BNF directed-features-compartment (no table row)
+diagram general-view {
+    part-def d1 { «part def» T }
+    part-def d2 {
+        «part def» Holder
+        directed-features-compartment {
+            in part a : T;
+            out attribute b;
+            inout item c;
+            in private part d : T;
+            / out attribute e;
+        }
+    }
+}

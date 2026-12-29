@@ -1,0 +1,9 @@
+// rows: construct:annotation-effective-owner, construct:qualified-end-name, node:documentation-node, edge:annotation-link, edge:binary-dependency
+// follows: a documentation node nested in P documents a, so its qualified name is a::D, not P::D
+Documentation a::D about a
+Package P
+PartUsage a
+PartUsage b
+dependency _: b -> a::D
+referential a
+referential b

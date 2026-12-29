@@ -1,0 +1,52 @@
+// facts of the model of end_references.sysml
+Package P
+PartDefinition Features
+PartDefinition Members
+PartDefinition T
+PartUsage Members::a
+ReferenceUsage Features::_
+ReferenceUsage Features::_
+ReferenceUsage Features::_
+ReferenceUsage Features::_
+ReferenceUsage Features::_
+ReferenceUsage Features::a
+ReferenceUsage Members::_
+ReferenceUsage Members::_
+ReferenceUsage Members::_
+ReferenceUsage Members::x
+ReferenceUsage Members::y
+ReferenceUsage P::z
+composite Members::a
+end Features::_
+end Features::_
+end Features::_
+end Features::_
+end Features::_
+end Members::_
+end Members::_
+end Members::_
+end Members::x
+end Members::y
+end P::z
+ordered Features::_
+reference-subsetting Features::_ -> Features::a
+referential Features::_
+referential Features::_
+referential Features::_
+referential Features::_
+referential Features::_
+referential Features::a
+referential Members::_
+referential Members::_
+referential Members::_
+referential Members::x
+referential Members::y
+referential P::z
+subsetting Features::_ -> Features::a
+subsetting Members::_ -> Members::a
+typing Features::_ -> T
+typing Features::a -> T
+typing Members::_ -> T
+typing Members::a -> T
+typing Members::x -> T
+typing P::z -> T

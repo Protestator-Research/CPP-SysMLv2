@@ -1,0 +1,19 @@
+// expect: 10 construct:composite-membership-on-referential-usage
+// expect: 12 construct:composite-membership-on-referential-usage
+// expect: 14 construct:composite-membership-on-referential-usage
+// expect: 16 construct:composite-membership-on-referential-usage
+// expect: 18 construct:composite-membership-on-referential-usage
+// reason: the filled diamond contradicts a referential usage
+diagram general-view {
+    part-def n0 { «part def» A }
+    part n1 { «ref part» p }
+    composite-feature-membership e1 (n1 -> n0)
+    attribute n2 { «attribute» q }
+    composite-feature-membership e2 (n2 -> n0)
+    part n3 { «in part» r }
+    composite-feature-membership e3 (n3 -> n0)
+    part n4 { «end part» s }
+    composite-feature-membership e4 (n4 -> n0)
+    part-ref n5 { «part» t }
+    composite-feature-membership e5 (n5 -> n0)
+}

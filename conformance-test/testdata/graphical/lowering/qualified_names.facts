@@ -1,0 +1,26 @@
+// rows: construct:qualified-end-name, edge:subclassification, edge:definition
+// follows: ends in different namespaces are written as qualified names from the root
+Package Lib
+Package Use
+Package VehicleModel
+PartDefinition Lib::Base
+PartDefinition Sub
+PartDefinition VehicleModel::Car
+PartDefinition VehicleModel::V8 Engine
+PartDefinition VehicleModel::Vehicle
+PartUsage Sub::Lib
+PartUsage Use::spare
+PartUsage VehicleModel::Car::engine
+PartUsage q
+PartUsage q::Lib
+abstract VehicleModel::Vehicle
+composite Sub::Lib
+composite VehicleModel::Car::engine
+composite q::Lib
+referential Use::spare
+referential q
+subclassification Sub -> Lib::Base
+subclassification VehicleModel::Car -> VehicleModel::Vehicle
+typing Use::spare -> VehicleModel::V8 Engine
+typing VehicleModel::Car::engine -> VehicleModel::V8 Engine
+typing q -> Lib::Base

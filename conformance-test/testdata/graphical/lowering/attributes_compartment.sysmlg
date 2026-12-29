@@ -1,0 +1,29 @@
+// rows: compartment:attributes-compartment, construct:derived-entry, construct:inherited-entry
+// follows: Table 5, row 'Attributes Compartment' (`readonly` is not in the textual notation)
+diagram general-view {
+    attribute-def d1 { «attribute def» T }
+    part-def d2 {
+        «part def» Base
+        attributes-compartment {
+            attribute2 : T;
+            attribute3 : T;
+            attribute5 : T;
+            attribute7 : T [*];
+        }
+    }
+    part-def d3 {
+        «part def» Derived :> Base
+        attributes-compartment {
+            ^ attribute2 : T;
+            attribute1 : T [1..*] ordered nonunique;
+            attribute3R : T redefines attribute3;
+            :>> attribute5;
+            attribute7S : T [1] :> attribute7;
+            attribute8 : T = attribute1;
+            attribute10 : T := attribute8;
+            / attribute12;
+            abstract attribute14;
+            …
+        }
+    }
+}

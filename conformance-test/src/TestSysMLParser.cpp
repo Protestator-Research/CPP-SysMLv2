@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <gtest/gtest.h>
 #include <sysmlv2/Parser.h>
+#include <sysmlv2/resolution/ResolutionData.h>
 #include <sysml/SysML.h>
 #include <kerml/KerML.h>
 #include <sysmlv2/parser/SysMLv2Lexer.h>
@@ -2171,4 +2172,577 @@ TEST(TestSysMLParser, DirectionInFrontOfARedefinitionWithoutANameIsRecorded) {
     EXPECT_EQ(std::vector<std::string>(b.begin(), b.begin() + 9), (std::vector<std::string>{"in", "out", "inout", "in", "in", "in", "in", "in", "none"}));
     EXPECT_EQ(directionsOfOwner("Act2"), (std::vector<std::string>{"in", "out"}));
     EXPECT_EQ(directionsOfOwner("C2"), (std::vector<std::string>{"in"}));
+}
+
+// Only the keyword `abstract` or `variation` in the prefix of a definition makes it abstract: not a name, a member, a comment or the name of prefix metadata.
+TEST(TestSysMLParser, DefinitionIsNotAbstractOrVariationBecauseOfOtherText) {
+    const auto [elements, errors] = SysMLv2::Files::Parser::parseSysMLv2(
+        "package P { part def abstractThing; part def variationPoint; part def X { part abstractPart; attribute variationCount; } "
+        "part def Holder { abstract part inner; } item def I { doc /* this is abstract and a variation */ } "
+        "metadata def abstractMeta; metadata def variationMeta; #abstractMeta part def Tagged; #variationMeta attribute def TaggedToo; "
+        "attribute def abstractAttr; action def A { abstract action inner; } individual def Ind { abstract part q; } }");
+    ASSERT_TRUE(errors.empty()) << errors[0]->description();
+    for (const char* name : {"abstractThing", "variationPoint", "X", "Holder", "I", "abstractMeta", "variationMeta", "Tagged", "TaggedToo", "abstractAttr", "A", "Ind"}) {
+        SCOPED_TRACE(name);
+        const auto definition = named<SysMLv2::Entities::Definition>(elements, name);
+        ASSERT_NE(definition, nullptr);
+        EXPECT_FALSE(definition->isAbstract());
+        EXPECT_FALSE(definition->isVariation());
+    }
+}
+
+TEST(TestSysMLParser, AbstractPrefixMakesEveryKindOfDefinitionAbstract) {
+    const auto [elements, errors] = SysMLv2::Files::Parser::parseSysMLv2(
+        "package P { metadata def m; abstract part def Real; abstract attribute def RealAttr; abstract constraint def Acd; abstract occurrence def Aod; "
+        "abstract individual def AI; abstract #m def EX; abstract metadata def Am; abstract #m part def Tagged; }");
+    ASSERT_TRUE(errors.empty()) << errors[0]->description();
+    for (const char* name : {"Real", "RealAttr", "Acd", "Aod", "AI", "EX", "Am", "Tagged"}) {
+        SCOPED_TRACE(name);
+        const auto definition = named<SysMLv2::Entities::Definition>(elements, name);
+        ASSERT_NE(definition, nullptr);
+        EXPECT_TRUE(definition->isAbstract());
+        EXPECT_FALSE(definition->isVariation());
+    }
+    const auto individual = named<SysMLv2::Entities::OccurrenceDefinition>(elements, "AI");
+    ASSERT_NE(individual, nullptr);
+    EXPECT_TRUE(individual->isIndividual());
+}
+
+// A variation is always abstract (validateDefinitionVariationIsAbstract); an enumeration definition is always a variation.
+TEST(TestSysMLParser, VariationDefinitionsAreAbstract) {
+    const auto [elements, errors] = SysMLv2::Files::Parser::parseSysMLv2(
+        "package P { metadata def m; variation part def Var; variation attribute def VA; variation individual def VI; variation #m def VX; "
+        "enum def E { enum a; } }");
+    ASSERT_TRUE(errors.empty()) << errors[0]->description();
+    for (const char* name : {"Var", "VA", "VI", "VX"}) {
+        SCOPED_TRACE(name);
+        const auto definition = named<SysMLv2::Entities::Definition>(elements, name);
+        ASSERT_NE(definition, nullptr);
+        EXPECT_TRUE(definition->isVariation());
+        EXPECT_TRUE(definition->isAbstract());
+    }
+    const auto enumeration = named<SysMLv2::Entities::EnumerationDefinition>(elements, "E");
+    ASSERT_NE(enumeration, nullptr);
+    EXPECT_TRUE(enumeration->isVariation());
+    EXPECT_TRUE(enumeration->isAbstract());
+}
+
+namespace {
+SysMLv2::Entities::Usage* usageNamed(const std::vector<std::shared_ptr<KerML::Entities::Element>>& elements, const std::string& name) {
+    return named<SysMLv2::Entities::Usage>(elements, name).get();
+}
+}
+
+TEST(TestSysMLParser, UsagePrefixesAreRecorded) {
+    const auto [elements, errors] = SysMLv2::Files::Parser::parseSysMLv2(
+        "part def Plain { part p; ref part r; derived part d; abstract part a; variation part v; derived ref dr; abstract ref ar; constant attribute c = 1; }");
+    ASSERT_TRUE(errors.empty()) << errors[0]->description();
+    for (const char* name : {"p", "r", "d", "a", "v", "dr", "ar", "c"}) ASSERT_NE(usageNamed(elements, name), nullptr) << name;
+    EXPECT_TRUE(usageNamed(elements, "p")->isComposite());
+    EXPECT_FALSE(usageNamed(elements, "p")->isReference());
+    EXPECT_FALSE(usageNamed(elements, "p")->isDerived());
+    EXPECT_FALSE(usageNamed(elements, "p")->isAbstract());
+    EXPECT_FALSE(usageNamed(elements, "r")->isComposite());
+    EXPECT_TRUE(usageNamed(elements, "r")->isReference());
+    EXPECT_TRUE(usageNamed(elements, "d")->isDerived());
+    EXPECT_TRUE(usageNamed(elements, "d")->isComposite());
+    EXPECT_TRUE(usageNamed(elements, "a")->isAbstract());
+    EXPECT_FALSE(usageNamed(elements, "a")->isVariation());
+    EXPECT_TRUE(usageNamed(elements, "v")->isVariation());
+    EXPECT_TRUE(usageNamed(elements, "v")->isAbstract());
+    EXPECT_NE(named<SysMLv2::Entities::ReferenceUsage>(elements, "dr"), nullptr);
+    EXPECT_TRUE(usageNamed(elements, "dr")->isDerived());
+    EXPECT_TRUE(usageNamed(elements, "ar")->isAbstract());
+    EXPECT_TRUE(usageNamed(elements, "c")->isConstant());
+    EXPECT_FALSE(usageNamed(elements, "c")->isComposite());
+}
+
+// One usage of each kind: `derived abstract` on keyword usages, redefinitions and control nodes, `ref` on individual, snapshot, extended,
+// redefinition, action and connection usages.
+TEST(TestSysMLParser, UsagePrefixesReachEveryKindOfUsage) {
+    const auto [elements, errors] = SysMLv2::Files::Parser::parseSysMLv2(
+        "package P { metadata def m; part def Base { part w; attribute q; } part def D :> Base { "
+        "derived abstract occurrence oc; derived abstract individual iu; derived abstract snapshot sn; derived abstract event occurrence ev; "
+        "derived abstract #m ex; derived abstract attribute :>> q; derived abstract part redefines w; derived abstract action ac; "
+        "derived abstract state st; derived abstract connection co; derived abstract flow fl; derived abstract succession su first ac then st; "
+        "derived abstract binding bi bind ac = st; derived abstract perform action pa; derived abstract exhibit state es; "
+        "ref individual riu; ref snapshot rsn; ref #m rex; ref part :>> w; ref action rac; ref connection rco; } "
+        "action def A { derived abstract merge me; derived abstract decide de; derived abstract join jo; derived abstract fork fo; } }");
+    ASSERT_TRUE(errors.empty()) << errors[0]->description();
+    for (const char* name : {"oc", "iu", "sn", "ev", "ex", "ac", "st", "co", "fl", "su", "bi", "pa", "es", "me", "de", "jo", "fo"}) {
+        SCOPED_TRACE(name);
+        const auto usage = usageNamed(elements, name);
+        ASSERT_NE(usage, nullptr);
+        EXPECT_TRUE(usage->isDerived());
+        EXPECT_TRUE(usage->isAbstract());
+    }
+    size_t redefinitions = 0;
+    for (const auto& usage : listenerElements<SysMLv2::Entities::Usage>(elements)) {
+        if (usage->declaredName() || usage->ownedRedefinition().empty() || !usage->isDerived()) continue;
+        EXPECT_TRUE(usage->isAbstract());
+        ++redefinitions;
+    }
+    EXPECT_EQ(redefinitions, 2u);
+    size_t referentialRedefinitions = 0;
+    for (const auto& usage : listenerElements<SysMLv2::Entities::Usage>(elements)) {
+        if (usage->declaredName() || usage->ownedRedefinition().empty() || usage->isDerived()) continue;
+        EXPECT_FALSE(usage->isComposite());
+        ++referentialRedefinitions;
+    }
+    EXPECT_EQ(referentialRedefinitions, 1u);
+    for (const char* name : {"riu", "rsn", "rex", "rac", "rco"}) {
+        SCOPED_TRACE(name);
+        const auto usage = usageNamed(elements, name);
+        ASSERT_NE(usage, nullptr);
+        EXPECT_FALSE(usage->isComposite());
+    }
+}
+
+TEST(TestSysMLParser, UsagesThatAreFeaturesOfATypeAreComposite) {
+    const auto [elements, errors] = SysMLv2::Files::Parser::parseSysMLv2(
+        "part def Base { part w; } part def D :> Base { part p { part nested; } item i; action ac; state s; calc ca; constraint co; requirement rq; "
+        "occurrence o; part :>> w; }");
+    ASSERT_TRUE(errors.empty()) << errors[0]->description();
+    for (const char* name : {"p", "nested", "i", "ac", "s", "ca", "co", "rq", "o"}) {
+        SCOPED_TRACE(name);
+        const auto usage = usageNamed(elements, name);
+        ASSERT_NE(usage, nullptr);
+        EXPECT_TRUE(usage->isComposite());
+    }
+    const auto owner = named<SysMLv2::Entities::PartDefinition>(elements, "D");
+    ASSERT_NE(owner, nullptr);
+    size_t anonymous = 0;
+    for (const auto& usage : listenerElements<SysMLv2::Entities::PartUsage>(elements)) {
+        if (usage->declaredName() || usage->owner() != owner) continue;
+        EXPECT_TRUE(usage->isComposite());
+        ++anonymous;
+    }
+    EXPECT_EQ(anonymous, 1u);
+}
+
+TEST(TestSysMLParser, ReferentialUsages) {
+    const auto [elements, errors] = SysMLv2::Files::Parser::parseSysMLv2(
+        "package P { part def D { ref item ri; ref action rac; attribute at1; enum en; x; event occurrence ev; perform action pa; exhibit state es; "
+        "in part ip; out item oi; inout port iop; end part e; port po; } "
+        "part inPackage; variation part def Var { variant part p2; } attribute def AD { item inAttributeDefinition; } "
+        "attribute au { item inAttributeUsage; } use case def U { include use case inc; } } part topPart;");
+    ASSERT_TRUE(errors.empty()) << errors[0]->description();
+    for (const char* name : {"ri", "rac", "at1", "en", "x", "ev", "pa", "es", "ip", "oi", "iop", "e", "po", "inPackage", "p2",
+                             "inAttributeDefinition", "inAttributeUsage", "inc", "topPart"}) {
+        SCOPED_TRACE(name);
+        const auto usage = usageNamed(elements, name);
+        ASSERT_NE(usage, nullptr);
+        EXPECT_FALSE(usage->isComposite());
+    }
+}
+
+TEST(TestSysMLParser, PortUsagesAreCompositeOnlyInPorts) {
+    const auto [elements, errors] = SysMLv2::Files::Parser::parseSysMLv2("port def PD { port inner; } part def X { port p { port sub; } }");
+    ASSERT_TRUE(errors.empty()) << errors[0]->description();
+    for (const char* name : {"inner", "p", "sub"}) ASSERT_NE(usageNamed(elements, name), nullptr) << name;
+    EXPECT_TRUE(usageNamed(elements, "inner")->isComposite());
+    EXPECT_FALSE(usageNamed(elements, "p")->isComposite());
+    EXPECT_TRUE(usageNamed(elements, "sub")->isComposite());
+}
+
+// A usage owned through a parameter membership has the direction of that membership, unless one is written.
+TEST(TestSysMLParser, ParametersHaveTheDirectionOfTheirMembership) {
+    const auto [elements, errors] = SysMLv2::Files::Parser::parseSysMLv2(
+        "metadata def m; requirement def R { subject s; actor ra; stakeholder #m } calc def C { return r; } use case def U { actor a; } "
+        "calc def C2 { return part rp; } calc def C3 { in x; return y; } calc def C4 { return inout z; }");
+    ASSERT_TRUE(errors.empty()) << errors[0]->description();
+    const std::vector<std::pair<const char*, KerML::Entities::FeatureDirectionKind>> expected = {
+        {"s", KerML::Entities::IN}, {"ra", KerML::Entities::IN}, {"r", KerML::Entities::OUT},
+        {"a", KerML::Entities::IN}, {"rp", KerML::Entities::OUT}, {"x", KerML::Entities::IN}, {"y", KerML::Entities::OUT},
+        {"z", KerML::Entities::IN_OUT}};
+    for (const auto& [name, direction] : expected) {
+        SCOPED_TRACE(name);
+        const auto usage = usageNamed(elements, name);
+        ASSERT_NE(usage, nullptr);
+        ASSERT_TRUE(usage->direction().has_value());
+        EXPECT_EQ(*usage->direction(), direction);
+        EXPECT_FALSE(usage->isComposite());
+    }
+    // A stakeholder cannot be named: the grammar only takes prefix metadata after the keyword.
+    const auto requirement = named<SysMLv2::Entities::RequirementDefinition>(elements, "R");
+    ASSERT_NE(requirement, nullptr);
+    size_t stakeholders = 0;
+    for (const auto& usage : listenerElements<SysMLv2::Entities::PartUsage>(elements)) {
+        if (usage->declaredName() || usage->owner() != requirement) continue;
+        ASSERT_TRUE(usage->direction().has_value());
+        EXPECT_EQ(*usage->direction(), KerML::Entities::IN);
+        ++stakeholders;
+    }
+    EXPECT_EQ(stakeholders, 1u);
+}
+
+// Not listed by SysML 8.2.2.6.2 Note 1, but no binding or succession of the standard library's XMI is composite.
+TEST(TestSysMLParser, BindingsAndSuccessionsAreNotComposite) {
+    const auto [elements, errors] = SysMLv2::Files::Parser::parseSysMLv2(
+        "part def D { part a; part b; binding bi bind a = b; bind a = b; } action def A { action a; action b; succession su first a then b; first a then b; }");
+    ASSERT_TRUE(errors.empty()) << errors[0]->description();
+    const auto bindings = listenerElements<SysMLv2::Entities::BindingConnectorAsUsage>(elements);
+    const auto successions = listenerElements<SysMLv2::Entities::SuccessionAsUsage>(elements);
+    ASSERT_EQ(bindings.size(), 2u);
+    ASSERT_EQ(successions.size(), 2u);
+    for (const auto& binding : bindings) EXPECT_FALSE(binding->isComposite());
+    for (const auto& succession : successions) EXPECT_FALSE(succession->isComposite());
+}
+
+// The `else if` of an if is a parameter of that if. The first member of a body is owned through a ParameterMembership too, but is not one.
+TEST(TestSysMLParser, ElseIfIsAnInputParameterAndBodyMembersStayComposite) {
+    const auto [elements, errors] = SysMLv2::Files::Parser::parseSysMLv2(
+        "action def A { attribute c; if c { action a1; ref action a2; } else if c { } while c { if c { } } }");
+    ASSERT_TRUE(errors.empty()) << errors[0]->description();
+    const auto definition = named<SysMLv2::Entities::ActionDefinition>(elements, "A");
+    ASSERT_NE(definition, nullptr);
+    size_t elseIfs = 0;
+    size_t others = 0;
+    for (const auto& usage : listenerElements<SysMLv2::Entities::IfActionUsage>(elements)) {
+        const auto owner = std::dynamic_pointer_cast<SysMLv2::Entities::IfActionUsage>(usage->owner());
+        if (owner) {
+            ASSERT_TRUE(usage->direction().has_value());
+            EXPECT_EQ(*usage->direction(), KerML::Entities::IN);
+            EXPECT_FALSE(usage->isComposite());
+            ++elseIfs;
+        } else {
+            // the outer if, and the if that is the first member of the body of the while
+            EXPECT_FALSE(usage->direction().has_value());
+            ++others;
+        }
+    }
+    EXPECT_EQ(elseIfs, 1u);
+    EXPECT_EQ(others, 2u);
+    ASSERT_NE(usageNamed(elements, "a1"), nullptr);
+    ASSERT_NE(usageNamed(elements, "a2"), nullptr);
+    EXPECT_TRUE(usageNamed(elements, "a1")->isComposite());
+    EXPECT_FALSE(usageNamed(elements, "a2")->isComposite());
+}
+
+// `terminate` creates no element: its prefix must not reach the enclosing action.
+TEST(TestSysMLParser, PrefixOfTerminateIsNotAppliedToTheEnclosingUsage) {
+    const auto [elements, errors] = SysMLv2::Files::Parser::parseSysMLv2(
+        "action def A { in action q { derived ref terminate { derived part in2; } } }");
+    ASSERT_TRUE(errors.empty()) << errors[0]->description();
+    ASSERT_NE(usageNamed(elements, "q"), nullptr);
+    ASSERT_NE(usageNamed(elements, "in2"), nullptr);
+    EXPECT_FALSE(usageNamed(elements, "q")->isDerived());
+    EXPECT_TRUE(usageNamed(elements, "in2")->isDerived());
+}
+
+// The prefix written behind `end` belongs to the cross feature.
+TEST(TestSysMLParser, PrefixOfACrossFeatureIsNotAppliedToTheEnd) {
+    const auto [elements, errors] = SysMLv2::Files::Parser::parseSysMLv2("connection def C { end derived x2 [1] part y; end part z; }");
+    ASSERT_TRUE(errors.empty()) << errors[0]->description();
+    ASSERT_NE(usageNamed(elements, "x2"), nullptr);
+    ASSERT_NE(usageNamed(elements, "y"), nullptr);
+    EXPECT_TRUE(usageNamed(elements, "x2")->isDerived());
+    EXPECT_FALSE(usageNamed(elements, "y")->isDerived());
+}
+
+namespace {
+const char* const ShortFormTargets =
+    "action a { action inner; } action other; state s; state otherState; part ev; part otherPart; requirement r0; requirement otherRequirement; "
+    "use case uc0; use case otherCase; constraint c0; constraint otherConstraint; concern cn0; concern otherConcern; rendering rd0; "
+    "rendering otherRendering; part subj; ";
+
+/// The usages of the metaclass T that have a reference subsetting.
+template<class T>
+std::vector<std::shared_ptr<T>> referencing(const std::vector<std::shared_ptr<KerML::Entities::Element>>& elements) {
+    std::vector<std::shared_ptr<T>> result;
+    for (const auto& usage : listenerElements<T>(elements)) {
+        if (usage->ownedReferenceSubsetting().has_value()) result.push_back(usage);
+    }
+    return result;
+}
+
+/// The feature the reference subsetting of @p feature names; null without one.
+std::shared_ptr<KerML::Entities::Feature> referencedBy(const std::shared_ptr<KerML::Entities::Feature>& feature) {
+    if (!feature || !feature->ownedReferenceSubsetting().has_value()) return nullptr;
+    return (*feature->ownedReferenceSubsetting())->subsettedFeature();
+}
+
+/// Parses the member behind the declarations of the targets: exactly one usage of the metaclass T references `target`, and the
+/// specialization written behind the reference (`:> other`) belongs to it too.
+template<class T>
+void expectShortForm(const std::string& member, const std::string& target, const std::string& other) {
+    SCOPED_TRACE(member);
+    const auto [elements, errors] = SysMLv2::Files::Parser::parseSysMLv2(ShortFormTargets + member);
+    ASSERT_TRUE(errors.empty()) << errors[0]->description();
+    const auto usages = referencing<T>(elements);
+    ASSERT_EQ(usages.size(), 1u);
+    EXPECT_FALSE(usages[0]->declaredName().has_value());
+    // (a placeholder has the written name too: the targets must be the declared features)
+    const auto referenced = referencedBy(usages[0]);
+    ASSERT_NE(referenced, nullptr);
+    EXPECT_FALSE(SysMLv2::Files::isUnresolved(referenced));
+    EXPECT_EQ(referenced, named<KerML::Entities::Feature>(elements, target));
+    const auto specialized = named<KerML::Entities::Feature>(elements, other);
+    ASSERT_NE(specialized, nullptr);
+    const auto specializations = usages[0]->ownedSpecialization();
+    EXPECT_EQ(std::count_if(specializations.begin(), specializations.end(),
+                            [&](const auto& specialization) { return specialization && specialization->general() == specialized; }), 1);
+}
+}
+
+TEST(TestSysMLParser, ShortFormsHaveAReferenceSubsettingAndTheirSpecializations) {
+    expectShortForm<SysMLv2::Entities::ReferenceUsage>("variation part def V { variant ev :> otherPart; }", "ev", "otherPart");
+    expectShortForm<SysMLv2::Entities::PerformActionUsage>("part def M { perform a :> other; }", "a", "other");
+    expectShortForm<SysMLv2::Entities::ExhibitStateUsage>("part def M { exhibit s :> otherState; }", "s", "otherState");
+    expectShortForm<SysMLv2::Entities::EventOccurrenceUsage>("part def M { event ev :> otherPart; }", "ev", "otherPart");
+    expectShortForm<SysMLv2::Entities::SatisfyRequirementUsage>("part def M { satisfy r0 :> otherRequirement; }", "r0", "otherRequirement");
+    expectShortForm<SysMLv2::Entities::SatisfyRequirementUsage>("part def M { assert not satisfy r0 :> otherRequirement by subj; }", "r0", "otherRequirement");
+    expectShortForm<SysMLv2::Entities::IncludeUseCaseUsage>("part def M { include uc0 :> otherCase; }", "uc0", "otherCase");
+    expectShortForm<SysMLv2::Entities::AssertConstraintUsage>("part def M { assert c0 :> otherConstraint; }", "c0", "otherConstraint");
+    expectShortForm<SysMLv2::Entities::ConstraintUsage>("requirement def R { require c0 :> otherConstraint; }", "c0", "otherConstraint");
+    expectShortForm<SysMLv2::Entities::ConstraintUsage>("requirement def R { assume c0 :> otherConstraint; }", "c0", "otherConstraint");
+    expectShortForm<SysMLv2::Entities::ConcernUsage>("requirement def R { frame cn0 :> otherConcern; }", "cn0", "otherConcern");
+    expectShortForm<SysMLv2::Entities::RenderingUsage>("view def Vw { render rd0 :> otherRendering; }", "rd0", "otherRendering");
+}
+
+TEST(TestSysMLParser, ShortFormsKeepTheTypingWrittenBehindTheReference) {
+    const auto [elements, errors] = SysMLv2::Files::Parser::parseSysMLv2(
+        "part def T; action a; part ev; part def M { perform a : T; event ev : T; } variation part def V { variant ev : T; }");
+    ASSERT_TRUE(errors.empty()) << errors[0]->description();
+    const auto usages = referencing<SysMLv2::Entities::Usage>(elements);
+    ASSERT_EQ(usages.size(), 3u);
+    const auto definition = named<KerML::Entities::Type>(elements, "T");
+    ASSERT_NE(definition, nullptr);
+    for (const auto& usage : usages) {
+        ASSERT_EQ(usage->type().size(), 1u);
+        EXPECT_EQ(usage->type().front(), definition);
+        const auto referenced = referencedBy(usage);
+        ASSERT_NE(referenced, nullptr);
+        EXPECT_FALSE(SysMLv2::Files::isUnresolved(referenced));
+    }
+}
+
+TEST(TestSysMLParser, ShortFormsReferenceAFeatureChainLikeReferencesDoes) {
+    const auto [elements, errors] = SysMLv2::Files::Parser::parseSysMLv2(
+        "action a { action inner; } part def M { ref action r references a.inner; perform a.inner; }");
+    ASSERT_TRUE(errors.empty()) << errors[0]->description();
+    const auto reference = named<SysMLv2::Entities::ActionUsage>(elements, "r");
+    const auto performs = referencing<SysMLv2::Entities::PerformActionUsage>(elements);
+    ASSERT_NE(reference, nullptr);
+    ASSERT_EQ(performs.size(), 1u);
+    const auto inner = named<KerML::Entities::Feature>(elements, "inner");
+    ASSERT_NE(inner, nullptr);
+    EXPECT_EQ(referencedBy(reference), inner);
+    EXPECT_EQ(referencedBy(performs[0]), inner);
+}
+
+TEST(TestSysMLParser, LongFormsHaveNoReferenceSubsetting) {
+    const auto [elements, errors] = SysMLv2::Files::Parser::parseSysMLv2(
+        "part def M { perform action pa; exhibit state es; event occurrence eo; satisfy requirement sr; include use case iu; "
+        "assert constraint ac; } requirement def R { require constraint rc; assume constraint mc; frame constraint fc; } "
+        "view def Vw { render rendering rr; } variation part def V { variant part vp; } state def S { entry action en; do action du; exit action ex; }");
+    ASSERT_TRUE(errors.empty()) << errors[0]->description();
+    for (const char* name : {"pa", "es", "eo", "sr", "iu", "ac", "rc", "mc", "fc", "rr", "vp", "en", "du", "ex"}) {
+        SCOPED_TRACE(name);
+        ASSERT_NE(usageNamed(elements, name), nullptr);
+    }
+    EXPECT_TRUE(referencing<SysMLv2::Entities::Usage>(elements).empty());
+}
+
+TEST(TestSysMLParser, ShortFormsInStateBodiesAndTransitionsLeaveTheEnclosingElementAlone) {
+    const auto [elements, errors] = SysMLv2::Files::Parser::parseSysMLv2(
+        "action a; state def S { entry a; do a; exit a; state s1; state s2; transition t first s1 do a then s2; }");
+    ASSERT_TRUE(errors.empty()) << errors[0]->description();
+    const auto definition = named<SysMLv2::Entities::StateDefinition>(elements, "S");
+    const auto transition = named<SysMLv2::Entities::TransitionUsage>(elements, "t");
+    ASSERT_NE(definition, nullptr);
+    ASSERT_NE(transition, nullptr);
+    const auto performs = referencing<SysMLv2::Entities::PerformActionUsage>(elements);
+    ASSERT_EQ(performs.size(), 3u);
+    const auto action = named<KerML::Entities::Feature>(elements, "a");
+    ASSERT_NE(action, nullptr);
+    for (const auto& perform : performs) {
+        EXPECT_EQ(perform->owner(), definition);
+        EXPECT_EQ(referencedBy(perform), action);
+    }
+    EXPECT_FALSE(transition->ownedReferenceSubsetting().has_value());
+    EXPECT_TRUE(transition->ownedSpecialization().empty());
+}
+
+namespace {
+template<class T>
+std::vector<std::shared_ptr<T>> allOf(const std::vector<std::shared_ptr<KerML::Entities::Element>>& elements) {
+    std::vector<std::shared_ptr<T>> result;
+    for (const auto& element : elements) {
+        if (auto typed = std::dynamic_pointer_cast<T>(element)) result.push_back(typed);
+    }
+    return result;
+}
+
+// The annotation is owned by `owner` and annotates exactly it; a documentation also documents it.
+void expectAnnotates(const std::shared_ptr<KerML::Entities::Comment>& comment, const std::shared_ptr<KerML::Entities::Element>& owner) {
+    ASSERT_NE(comment, nullptr);
+    ASSERT_NE(owner, nullptr);
+    EXPECT_EQ(comment->owner(), owner);
+    ASSERT_EQ(comment->annotatedElements().size(), 1u);
+    EXPECT_EQ(comment->annotatedElements()[0], owner);
+    if (const auto documentation = std::dynamic_pointer_cast<KerML::Entities::Documentation>(comment)) {
+        EXPECT_EQ(documentation->documentedElement(), owner);
+    }
+}
+}
+
+TEST(TestSysMLParser, AnnotationsInADependencyBodyAnnotateTheDependency) {
+    for (const char* body : {"doc /* x */", "/* y */", "comment c /* z */"}) {
+        SCOPED_TRACE(body);
+        const auto [elements, errors] = SysMLv2::Files::Parser::parseSysMLv2(
+            std::string("package P { part def a; part def b; dependency d from a to b { ") + body + " } }");
+        ASSERT_TRUE(errors.empty()) << errors[0]->description();
+        const auto comments = allOf<KerML::Entities::Comment>(elements);
+        ASSERT_EQ(comments.size(), 1u);
+        expectAnnotates(comments[0], named<KerML::Entities::Dependency>(elements, "d"));
+    }
+}
+
+TEST(TestSysMLParser, AnnotationsInAnImportBodyAnnotateTheImport) {
+    for (const bool membership : {true, false}) {
+        for (const char* body : {"doc /* d */", "/* x */", "comment c /* z */"}) {
+            const std::string import = std::string("private import P::") + (membership ? "A" : "*") + " { " + body + " }";
+            SCOPED_TRACE(import);
+            const auto [elements, errors] = SysMLv2::Files::Parser::parseSysMLv2("package P { part def A; } package Q { " + import + " part x : A; }", "", true);
+            EXPECT_TRUE(errors.empty()) << errors[0]->description();
+            const auto imports = allOf<KerML::Entities::Import>(elements);
+            ASSERT_EQ(imports.size(), 1u);
+            EXPECT_EQ(allOf<KerML::Entities::MembershipImport>(elements).size(), membership ? 1u : 0u);
+            EXPECT_EQ(allOf<KerML::Entities::NamespaceImport>(elements).size(), membership ? 0u : 1u);
+            EXPECT_EQ(imports[0]->owner(), named<KerML::Entities::Package>(elements, "Q"));
+            const auto comments = allOf<KerML::Entities::Comment>(elements);
+            ASSERT_EQ(comments.size(), 1u);
+            expectAnnotates(comments[0], imports[0]);
+        }
+    }
+}
+
+TEST(TestSysMLParser, ADocumentationAnnotatesTheDefinitionThatContainsIt) {
+    const auto [elements, errors] = SysMLv2::Files::Parser::parseSysMLv2("item def I { doc /* t */ }");
+    ASSERT_TRUE(errors.empty()) << errors[0]->description();
+    const auto documentations = allOf<KerML::Entities::Documentation>(elements);
+    ASSERT_EQ(documentations.size(), 1u);
+    expectAnnotates(documentations[0], named<SysMLv2::Entities::ItemDefinition>(elements, "I"));
+}
+
+TEST(TestSysMLParser, ATopLevelDocumentationAnnotatesTheRootNamespace) {
+    const auto [elements, errors] = SysMLv2::Files::Parser::parseSysMLv2("doc /* x */ /* y */ package P;");
+    ASSERT_TRUE(errors.empty()) << errors[0]->description();
+    const auto comments = allOf<KerML::Entities::Comment>(elements);
+    ASSERT_EQ(comments.size(), 2u);
+    const auto root = named<KerML::Entities::Package>(elements, "P")->owner();
+    ASSERT_NE(root, nullptr);
+    for (const auto& comment : comments) expectAnnotates(comment, root);
+}
+
+TEST(TestSysMLParser, TheImportedMembershipOfAnElementImportIsItsOwningMembership) {
+    const auto [elements, errors] = SysMLv2::Files::Parser::parseSysMLv2("package P { part def A; } package Q { import P::A; }");
+    ASSERT_TRUE(errors.empty()) << errors[0]->description();
+    const auto imports = allOf<KerML::Entities::MembershipImport>(elements);
+    const auto imported = named<SysMLv2::Entities::PartDefinition>(elements, "A");
+    ASSERT_EQ(imports.size(), 1u);
+    ASSERT_NE(imported, nullptr);
+    ASSERT_NE(imported->owningMembership(), nullptr);
+    EXPECT_EQ(imports[0]->importedMembership(), imported->owningMembership());
+}
+
+TEST(TestSysMLParser, TheImportedMembershipOfAnAliasImportIsTheAlias) {
+    for (const char* text : {"package P { part def A; alias B for A; } package Q { import P::B; }",
+                             "package R { part def A; } package P { alias A for R::A; } package Q { import P::A; }",
+                             "package P { part def A; alias <B> C for A; } package Q { import P::B; }",
+                             "package P { part def A; alias 'x::y' for A; } package Q { import P::'x::y'; }"}) {
+        SCOPED_TRACE(text);
+        const auto [elements, errors] = SysMLv2::Files::Parser::parseSysMLv2(text);
+        ASSERT_TRUE(errors.empty()) << errors[0]->description();
+        const auto imports = allOf<KerML::Entities::MembershipImport>(elements);
+        ASSERT_EQ(imports.size(), 1u);
+        const auto membership = imports[0]->importedMembership();
+        ASSERT_NE(membership, nullptr);
+        EXPECT_EQ(std::dynamic_pointer_cast<KerML::Entities::OwningMembership>(membership), nullptr);
+        EXPECT_NE(membership->owner(), nullptr);
+        EXPECT_EQ(membership->memberElement(), named<SysMLv2::Entities::PartDefinition>(elements, "A"));
+    }
+}
+
+namespace {
+// The annotating element in the body of a relationship has its own members: they are owned as everywhere else.
+void expectMetadataInABodyOwnsItsMembers(const std::string& text) {
+    SCOPED_TRACE(text);
+    const auto [elements, errors] = SysMLv2::Files::Parser::parseSysMLv2(text, "", true);
+    ASSERT_TRUE(errors.empty()) << errors[0]->description();
+    const auto usages = allOf<SysMLv2::Entities::MetadataUsage>(elements);
+    ASSERT_EQ(usages.size(), 1u);
+    const auto members = allOf<KerML::Entities::Feature>(usages[0]->ownedElements());
+    ASSERT_EQ(members.size(), 1u);
+    EXPECT_NE(members[0]->owningMembership(), nullptr);
+    EXPECT_EQ(members[0]->owner(), usages[0]);
+    const auto values = allOf<KerML::Entities::FeatureValue>(elements);
+    ASSERT_EQ(values.size(), 1u);
+    EXPECT_EQ(values[0]->owner(), members[0]);
+    EXPECT_EQ(values[0]->owningRelatedElement(), members[0]);
+    const auto owned = members[0]->ownedElements();
+    EXPECT_FALSE(owned.empty());
+    for (const auto& element : owned) EXPECT_EQ(element->owner(), members[0]) << element->getType();
+}
+}
+
+TEST(TestSysMLParser, AMetadataAnnotationInARelationshipBodyOwnsItsMembers) {
+    expectMetadataInABodyOwnsItsMembers("package P { metadata def T { attribute x; } part def a; part def b; dependency d from a to b { @T { x = 1; } } }");
+    expectMetadataInABodyOwnsItsMembers("package P { metadata def T { attribute x; } part def A; } package Q { private import P::A { @P::T { x = 1; } } }");
+}
+
+namespace {
+// Parses the text without errors and expects the named feature to have the given isOrdered / isUnique.
+void expectOrderedAndUnique(const std::string& text, const std::string& name, bool ordered, bool unique) {
+    SCOPED_TRACE(text);
+    const auto [elements, errors] = SysMLv2::Files::Parser::parseSysMLv2(text);
+    ASSERT_TRUE(errors.empty()) << errors[0]->description();
+    const auto feature = named<KerML::Entities::Feature>(elements, name);
+    ASSERT_NE(feature, nullptr);
+    EXPECT_EQ(feature->isOrdered(), ordered);
+    EXPECT_EQ(feature->isUnique(), unique);
+}
+}
+
+TEST(TestSysMLParser, ANameInAMultiplicityBoundIsNotTheKeywordOrdered) {
+    expectOrderedAndUnique("part def P { attribute orderedCount; part a [1..orderedCount]; }", "a", false, true);
+    expectOrderedAndUnique("part def P { attribute reordered; part e [reordered]; }", "e", false, true);
+    expectOrderedAndUnique("part def P { attribute orderedCount; attribute a [orderedCount..*] nonunique; }", "a", false, false);
+}
+
+TEST(TestSysMLParser, ANameInAMultiplicityBoundIsNotTheKeywordNonunique) {
+    expectOrderedAndUnique("part def P { attribute nonuniqueN; part b [nonuniqueN] ordered; }", "b", true, true);
+    expectOrderedAndUnique("part def P { attribute nonuniqueN; item b [1..nonuniqueN]; }", "b", false, true);
+}
+
+TEST(TestSysMLParser, TheMultiplicityKeywordsSetOrderedAndUnique) {
+    expectOrderedAndUnique("part a [2];", "a", false, true);
+    expectOrderedAndUnique("part a [2] ordered;", "a", true, true);
+    expectOrderedAndUnique("part a [2] nonunique;", "a", false, false);
+    expectOrderedAndUnique("part a [2] ordered nonunique;", "a", true, false);
+    expectOrderedAndUnique("part a [2] nonunique ordered;", "a", true, false);
+    expectOrderedAndUnique("part a ordered;", "a", true, true);
+    expectOrderedAndUnique("part a nonunique;", "a", false, false);
+    expectOrderedAndUnique("part a ordered nonunique;", "a", true, false);
+    expectOrderedAndUnique("part a nonunique ordered;", "a", true, false);
+    expectOrderedAndUnique("part def P { attribute a [0..*] ordered nonunique; }", "a", true, false);
+    expectOrderedAndUnique("item def I { item a [1..*] nonunique; }", "a", false, false);
+}
+
+// A multiplicity part without the keyword does not take back the 'ordered' that another part of the same feature wrote.
+TEST(TestSysMLParser, ALaterMultiplicityPartKeepsOrdered) {
+    expectOrderedAndUnique("part def Q { part y; } part def P :> Q { end x ordered :>> y [2]; }", "x", true, true);
+    expectOrderedAndUnique("item def T; part def Q { part y; } part def P :> Q { end x : T [1] ordered :>> y [2] nonunique; }", "x", true, false);
+    expectOrderedAndUnique("part def P { part b; part z ordered { subset z subsets b [2]; } }", "z", true, true);
+}
+
+TEST(TestSysMLParser, APayloadMultiplicityKeepsTheFlowOrdered) {
+    for (const char* kind : {"flow", "succession flow", "message"}) {
+        expectOrderedAndUnique(std::string("item def T; part def P { part a; part b; ") + kind + " f ordered of x : T [2] from a to b; }", "f", true, true);
+    }
+}
+
+TEST(TestSysMLParser, AFeatureWithoutTheKeywordIsNotOrdered) {
+    expectOrderedAndUnique("part a [2];", "a", false, true);
 }

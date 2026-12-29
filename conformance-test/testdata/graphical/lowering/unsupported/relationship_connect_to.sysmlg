@@ -1,0 +1,9 @@
+// expect: 7 relationship:connect to
+// reason: connections belong to the interconnection view (stage 2)
+diagram general-view {
+    part n1 { «part» a }
+    part n2 {
+        «part» b
+        relationships-compartment { connect to a; }
+    }
+}

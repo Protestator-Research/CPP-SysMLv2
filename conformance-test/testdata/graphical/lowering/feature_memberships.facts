@@ -1,0 +1,21 @@
+// rows: edge:composite-feature-membership, edge:noncomposite-feature-membership, construct:ref-already-written
+// follows: Table 4, rows 'Feature Membership (isComposite=true / false)'
+PartDefinition Part1
+PartDefinition Part2
+PartDefinition PartDef1
+PartUsage PartDef1::part2
+PartUsage part1
+PartUsage part1::part3
+PartUsage part1::part4
+PartUsage part1::part5
+abstract part1::part5
+composite PartDef1::part2
+referential part1
+referential part1::part3
+referential part1::part4
+referential part1::part5
+typing PartDef1::part2 -> Part2
+typing part1 -> Part1
+typing part1::part3 -> Part2
+typing part1::part4 -> Part2
+typing part1::part5 -> Part2

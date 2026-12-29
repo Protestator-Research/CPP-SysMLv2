@@ -1,0 +1,16 @@
+// rows: construct:specialization-declared-and-drawn, edge:subclassification, edge:definition, edge:subsetting, relationship:defined by
+// follows: a declaration is copied verbatim; the same relationship drawn or listed again is written a second time
+diagram general-view {
+    part-def n1 { «part def» A }
+    part-def n2 { «part def» B :> A }
+    subclassification e1 (n2 -> n1)
+    part n3 { «part» x : B }
+    definition e2 (n3 -> n2)
+    part n4 { «part» a }
+    part n5 { «part» y :> a }
+    subsetting e3 (n5 -> n4)
+    part n6 {
+        «part» z : B
+        relationships-compartment { defined by B; }
+    }
+}

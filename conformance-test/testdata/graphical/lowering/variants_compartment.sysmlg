@@ -1,0 +1,27 @@
+// rows: compartment:variants-compartment, compartment:variant-elementusages-compartment
+// follows: Table 4, rows 'Variants Compartment' and 'Variant Parts Compartment'
+diagram general-view {
+    item-def d1 { «item def» ItemDef }
+    part-def d2 { «part def» Part1 }
+    part u1 { «part» part1 : Part1 }
+    item u2 { «item» item1 : ItemDef }
+    item n1 {
+        «variation item» itemChoice : ItemDef
+        variants-compartment {
+            part1;
+            item references item1;
+            part part2 : Part1;
+            / part part3 : Part1;
+            …
+        }
+    }
+    part-def d3 { «part def» PartDef }
+    part-def d4 { «part def» PartDef1 :> PartDef }
+    part n2 {
+        «variation part» partChoice : PartDef
+        variant-elementusages-compartment {
+            part part1a : PartDef1;
+            ref part part1b : PartDef1;
+        }
+    }
+}

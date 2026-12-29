@@ -61,6 +61,27 @@ namespace SysMLv2::Files {
 		static std::pair<std::vector<std::shared_ptr<KerML::Entities::Element>>,std::vector<std::shared_ptr<ParserError>>> parseSysMLv2(std::string text, std::string sourceName = "", bool reportUnresolvedAsWarnings = false);
 
 		/**
+		 * Parses a diagram (the textual form `.sysmlg` of the graphical notation, see SourceLanguage::SysMLGraphical). The positions of all
+		 * errors and warnings are positions in @p text.
+		 * @param text Diagram text that should be parsed.
+		 * @param sourceName Optional file name / source identifier, recorded on any ParserError produced.
+		 * @param reportUnresolvedAsWarnings see parseKerML.
+		 * @return A pair of the vectors of the parsed Elements, but also the Parser Errors. A diagram that cannot be read, validated or
+		 *         translated has no elements; errors found in the translated text are reported like those of a SysML text.
+		 */
+		static std::pair<std::vector<std::shared_ptr<KerML::Entities::Element>>,std::vector<std::shared_ptr<ParserError>>> parseSysMLv2Graphical(std::string text, std::string sourceName = "", bool reportUnresolvedAsWarnings = false);
+
+		/**
+		 * The SysML v2 text that the diagram @p text is translated into. The diagram is only read, validated and translated: the text is not
+		 * parsed, no model is built, and the errors are those of the diagram itself.
+		 * @param text Diagram text.
+		 * @param sourceName Optional file name / source identifier, recorded on any ParserError produced.
+		 * @return the text (empty only if the diagram could not be read, validated or translated) and the Parser Errors, with positions
+		 *         in @p text.
+		 */
+		static std::pair<std::string,std::vector<std::shared_ptr<ParserError>>> lowerSysMLv2Graphical(std::string text, std::string sourceName = "");
+
+		/**
 		 * Reads the XMI serialization of a model (the files of the pilot implementation, for example resources/sysml.library.xmi).
 		 * The text is a workspace of one source: references to other files (hrefs) cannot be resolved here and are reported as
 		 * unresolved; load the files into a SysMLv2::Files::Workspace to resolve them.
@@ -73,8 +94,8 @@ namespace SysMLv2::Files {
 		static std::pair<std::vector<std::shared_ptr<KerML::Entities::Element>>,std::vector<std::shared_ptr<ParserError>>> parseXmi(std::string text, std::string sourceName = "", bool reportUnresolvedAsWarnings = false);
 
 		/**
-		 * Reads the file at @p path and parses it with parseKerML, parseXmi or parseSysMLv2, chosen by its extension
-		 * (".kerml"; ".kermlx", ".sysmlx" and ".xmi"; everything else is treated as SysML v2). The file's path is used as the
+		 * Reads the file at @p path and parses it with parseKerML, parseXmi, parseSysMLv2Graphical or parseSysMLv2, chosen by its extension
+		 * (".kerml"; ".kermlx", ".sysmlx" and ".xmi"; ".sysmlg"; everything else is treated as SysML v2). The file's path is used as the
 		 * ParserError source name.
 		 * @param path Path to the file to parse.
 		 * @param reportUnresolvedAsWarnings see parseKerML.

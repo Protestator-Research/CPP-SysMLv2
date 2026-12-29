@@ -1,0 +1,387 @@
+{
+  "description": "Deliberate deviations of SysMLv2Graphical.g4 from SysML-graphical-bnf.kgbnf, checked by filehandling/tools/check_graphical_grammar.py. Convention for the ends of an edge `(a -> b)`: b is the end at which the head of the symbol is drawn, a the plain end (table at the rule edge_ends of the grammar). Constructs that the grammar accepts but that are not lowered to the textual notation are not listed here: they are the unsupported rows of GraphicalMapping (include/sysmlv2/graphical/GraphicalMapping.h).",
+  "scope_clauses": [
+    "8.2.3.2",
+    "8.2.3.3",
+    "8.2.3.4",
+    "8.2.3.5",
+    "8.2.3.6",
+    "8.2.3.7",
+    "8.2.3.8",
+    "8.2.3.10",
+    "8.2.3.11"
+  ],
+  "intended_overrides": [
+    {
+      "rule": "sysml_name",
+      "reason": "A combined grammar has no lexer modes; the override keeps the new single-word keywords usable as names."
+    },
+    {
+      "rule": "connector_end",
+      "reason": "KerML.g4 reads the end name as NAME, so `connect diagram references x to y;` would fail."
+    },
+    {
+      "rule": "interface_end",
+      "reason": "SysMLv2.g4 reads the end name as NAME, so `connect definition ::> x to ...` of an interface would fail."
+    },
+    {
+      "rule": "feature_identification",
+      "reason": "KerML.g4 reads feature names as NAME, so `feature definition : Real;` would fail."
+    },
+    {
+      "rule": "metaclass",
+      "reason": "KerML.g4 reads the names after the identification as NAME."
+    }
+  ],
+  "renamed_rules": [
+    {
+      "production": "element",
+      "rule": "element_graphical",
+      "reason": "The textual grammar has a rule of this name with another meaning."
+    },
+    {
+      "production": "definition",
+      "rule": "definition_graphical",
+      "reason": "The textual grammar has a rule of this name with another meaning."
+    },
+    {
+      "production": "subclassification",
+      "rule": "subclassification_graphical",
+      "reason": "The textual grammar has a rule of this name with another meaning."
+    },
+    {
+      "production": "subsetting",
+      "rule": "subsetting_graphical",
+      "reason": "The textual grammar has a rule of this name with another meaning."
+    },
+    {
+      "production": "redefinition",
+      "rule": "redefinition_graphical",
+      "reason": "The textual grammar has a rule of this name with another meaning."
+    },
+    {
+      "production": "extended-usage",
+      "rule": "extended_usage_graphical",
+      "reason": "The textual grammar has a rule of this name with another meaning."
+    },
+    {
+      "production": "import",
+      "rule": "import_graphical",
+      "reason": "`import` is a reserved word of ANTLR and cannot be a rule name."
+    }
+  ],
+  "added_rules": [
+    {
+      "rule": "diagram_file",
+      "reason": "Start rule of the carrier format."
+    },
+    {
+      "rule": "diagram",
+      "reason": "Top-level construct of the carrier format."
+    },
+    {
+      "rule": "element_id",
+      "reason": "Identifier of a node or edge."
+    },
+    {
+      "rule": "layout_info",
+      "reason": "Optional position and size of a node."
+    },
+    {
+      "rule": "layout_value",
+      "reason": "Number inside layout_info."
+    },
+    {
+      "rule": "edge_ends",
+      "reason": "The two ordered ends of an edge; written the same way for every edge symbol."
+    },
+    {
+      "rule": "edge_end",
+      "reason": "One end of an edge."
+    },
+    {
+      "rule": "name_or_graphical_keyword",
+      "reason": "NAME plus the new single-word keywords, used by the overrides of rules that read a name as NAME."
+    }
+  ],
+  "omitted_productions": [
+    {
+      "production": "element-inside-textual-compartment",
+      "reason": "Selecting a grayed-out substring has no textual form; not supported in stage 1."
+    },
+    {
+      "production": "interconnection-compartment",
+      "reason": "Interconnection view is not part of stage 1."
+    },
+    {
+      "production": "interconnection-view",
+      "reason": "Interconnection view is not part of stage 1."
+    },
+    {
+      "production": "interconnection-element",
+      "reason": "Interconnection view is not part of stage 1."
+    }
+  ],
+  "changed_productions": [
+    {
+      "production": "element",
+      "reason": "Alternative element-inside-textual-compartment omitted."
+    },
+    {
+      "production": "annotated-element",
+      "reason": "Alternative element-inside-textual-compartment omitted."
+    },
+    {
+      "production": "compartment",
+      "reason": "general-compartment is not listed directly because package-compartment already contains it (ambiguity); interconnection-compartment omitted."
+    },
+    {
+      "production": "general-view",
+      "reason": "Elements may be written in any order instead of all general elements before all dependencies and annotations; the extension by interconnection-view is omitted."
+    },
+    {
+      "production": "ellipsis-at-lower-left-corner",
+      "reason": "Written as U+2026 or three dots."
+    },
+    {
+      "production": "general-node",
+      "reason": "type-node, usage-node and definition-node are reached through namespace-node only (listing them again is ambiguous)."
+    },
+    {
+      "production": "rel-name",
+      "reason": "The alternative QualifiedName requires at least one `::`, because a simple name is an Identification already."
+    },
+    {
+      "production": "n-ary-dependency",
+      "reason": "The composite of dot and links is written as separate nodes (the dot) and edges (the links); the rule accepts one of these parts. Both the `+` (at least one link) and the client/supplier cardinality of the note are checked by the structural validation of the diagram graph (DiagramValidation.h), which requires at least one client link, at least one supplier link and two or more clients or suppliers."
+    },
+    {
+      "production": "text-block",
+      "reason": "(LINE_TEXT)* is written as exactly one REGULAR_COMMENT."
+    },
+    {
+      "production": "comment-with-keyword",
+      "reason": "Identification is optional because it may be empty in the standard."
+    },
+    {
+      "production": "documentation-node",
+      "reason": "Identification is optional because it may be empty in the standard."
+    },
+    {
+      "production": "textual-representation-node",
+      "reason": "Identification is optional because it may be empty in the standard."
+    },
+    {
+      "production": "documentation-compartment",
+      "reason": "Identification is optional because it may be empty in the standard."
+    },
+    {
+      "production": "package-with-name-inside",
+      "reason": "Identification is optional because it may be empty in the standard."
+    },
+    {
+      "production": "imported-package-with-name-inside",
+      "reason": "Identification is optional because it may be empty in the standard."
+    },
+    {
+      "production": "package-with-name-in-tab",
+      "reason": "Identification is optional; fixed order: name, optional `general-view { }`, package compartments."
+    },
+    {
+      "production": "imported-package-with-name-in-tab",
+      "reason": "Identification is optional; fixed order: name, optional `general-view { }`, package compartments."
+    },
+    {
+      "production": "packages-compartment-contents",
+      "reason": "Every entry is terminated by `;` (the line break of the diagram is not a token)."
+    },
+    {
+      "production": "relationships-compartment-contents",
+      "reason": "Every entry is terminated by `;` (the line break of the diagram is not a token)."
+    },
+    {
+      "production": "members-compartment-contents",
+      "reason": "No additional `;`: a textual definition or usage element ends with its own `;` or body."
+    },
+    {
+      "production": "features-compartment-contents",
+      "reason": "Every entry is terminated by `;`."
+    },
+    {
+      "production": "attributes-compartment-contents",
+      "reason": "Every entry is terminated by `;`."
+    },
+    {
+      "production": "enums-compartment-contents",
+      "reason": "Every entry is terminated by `;`."
+    },
+    {
+      "production": "items-compartment-contents",
+      "reason": "Every entry is terminated by `;`."
+    },
+    {
+      "production": "parts-compartment-contents",
+      "reason": "Every entry is terminated by `;`."
+    },
+    {
+      "production": "directed-features-compartment-contents",
+      "reason": "No additional `;`: a DefinitionBodyItem ends with its own `;` or body."
+    },
+    {
+      "production": "directed-features-compartment-element",
+      "reason": "Exactly one DefinitionBodyItem instead of `*` (otherwise the next entry's direction is ambiguous)."
+    },
+    {
+      "production": "part-def",
+      "reason": "Ports and the interconnection view are omitted."
+    },
+    {
+      "production": "part",
+      "reason": "Ports and the interconnection view are omitted."
+    },
+    {
+      "production": "part-ref",
+      "reason": "Ports and the interconnection view are omitted."
+    },
+    {
+      "production": "type-relationship",
+      "reason": "reference-subsetting added: the standard defines the symbol but references it nowhere."
+    },
+    {
+      "production": "usage-node",
+      "reason": "item-ref and part-ref added: the standard reaches them only through interconnection-element, which is out of scope."
+    },
+    {
+      "production": "binary-dependency",
+      "reason": "Optional label block `{ rel-name }` after the ends."
+    },
+    {
+      "production": "annotation-link",
+      "reason": "Optional label block `{ rel-name }` after the ends."
+    },
+    {
+      "production": "import",
+      "reason": "Label block `{ «visibility? import» }` after the ends is required."
+    },
+    {
+      "production": "top-level-import",
+      "reason": "Label block `{ «visibility? import»* }` after the ends is required."
+    },
+    {
+      "production": "recursive-import",
+      "reason": "Label block `{ «visibility? import»** }` after the ends is required."
+    },
+    {
+      "production": "n-ary-association-dot",
+      "reason": "The label block `{ rel-name }` is optional, as for the edges. The identifier is required, because no link can be connected to a dot without one (and an optional one is ambiguous)."
+    },
+    {
+      "production": "members-compartment-element",
+      "reason": "UsageElement is tried before DefinitionElement, as in package_member of the textual grammar (significant for `:>> x = 4;`)."
+    },
+    {
+      "production": "definition-name-with-alias",
+      "reason": "DefinitionDeclaration is optional; a specialization without a name is accepted. `«alias»` is three tokens, not a dedicated one, so `« alias »` with spaces is accepted."
+    },
+    {
+      "production": "usage-name-with-alias",
+      "reason": "UsageDeclaration is optional. `«alias»` is three tokens, not a dedicated one, so `« alias »` with spaces is accepted."
+    },
+    {
+      "production": "usage-cp",
+      "reason": "UsageDeclaration may be left out if there is a ValuePart; an entry that is empty altogether is not accepted."
+    }
+  ],
+  "kgbnf_typo_fixes": [
+    {
+      "production": "usage-cp",
+      "reason": "`usageDeclaration` means UsageDeclaration."
+    },
+    {
+      "production": "general-node",
+      "reason": "`general-node =| usage-node definition-node` lacks the `|` between the alternatives."
+    },
+    {
+      "production": "items-compartment-contents",
+      "reason": "The ellipsis `'…'` lacks the `?` that all other compartments have."
+    },
+    {
+      "production": "directed-features-compartment-element",
+      "reason": "`el-prefix` lacks the `?` that all other compartment elements have."
+    }
+  ],
+  "unreachable_rules": [
+    {
+      "rule": "element_node",
+      "reason": "Names the kind of node at an edge end (`&element-node`); ends are written as identifiers."
+    },
+    {
+      "rule": "annotated_element",
+      "reason": "Names the kind of element at the end of an annotation link; ends are written as identifiers."
+    },
+    {
+      "rule": "element_graphical",
+      "reason": "Only referenced by annotated_element."
+    }
+  ],
+  "inherited_limitations": [
+    {
+      "production": "item-name-compartment",
+      "reason": "occurrence_usage_prefix of SysMLv2.g4 also accepts `end`; OccurrenceUsagePrefix of the standard does not."
+    },
+    {
+      "production": "part-name-compartment",
+      "reason": "occurrence_usage_prefix of SysMLv2.g4 also accepts `end`; OccurrenceUsagePrefix of the standard does not."
+    },
+    {
+      "production": "items-compartment-element",
+      "reason": "occurrence_usage_prefix of SysMLv2.g4 also accepts `end`; OccurrenceUsagePrefix of the standard does not."
+    },
+    {
+      "production": "parts-compartment-element",
+      "reason": "occurrence_usage_prefix of SysMLv2.g4 also accepts `end`; OccurrenceUsagePrefix of the standard does not."
+    },
+    {
+      "production": "directed-features-compartment-element",
+      "reason": "definition_body_item of SysMLv2.g4 also accepts KerML `feature` members."
+    },
+    {
+      "production": "attributes-compartment-element",
+      "reason": "`end a : B;` parses `a` as an owned cross feature and leaves the feature itself unnamed; the lowering reports it as unsupported (GraphicalMapping row construct:end-cross-feature-unnamed)."
+    },
+    {
+      "production": "features-compartment-element",
+      "reason": "`end a : B;` parses `a` as an owned cross feature and leaves the feature itself unnamed; the lowering reports it as unsupported (GraphicalMapping row construct:end-cross-feature-unnamed)."
+    },
+    {
+      "production": "enums-compartment-element",
+      "reason": "`end a : B;` parses `a` as an owned cross feature and leaves the feature itself unnamed; the lowering reports it as unsupported (GraphicalMapping row construct:end-cross-feature-unnamed)."
+    },
+    {
+      "production": "definition-name-with-alias",
+      "reason": "Limitation inherited from the textual grammar: `identification` always needs a name, so a short name alone (`<V>`) is rejected wherever Identification occurs."
+    },
+    {
+      "production": "package-with-name-inside",
+      "reason": "Limitation inherited from the textual grammar: `identification` always needs a name, so a short name alone (`<V>`) is rejected wherever Identification occurs."
+    },
+    {
+      "production": "comment-with-keyword",
+      "reason": "Limitation inherited from the textual grammar: `identification` always needs a name, so a short name alone (`<V>`) is rejected wherever Identification occurs."
+    },
+    {
+      "production": "binary-dependency",
+      "reason": "Limitation inherited from the textual grammar: `identification` always needs a name, so a short name alone (`<V>`) is rejected wherever Identification occurs."
+    }
+  ],
+  "lexical_limitations": [
+    {
+      "reason": "GMALFORMED_KEYWORD rejects every word that starts with a hyphenated keyword and runs on, so an expression without spaces starting with one (`annotation-linkCount`, `general-viewer`) is a syntax error, not only one spelled exactly like a keyword."
+    }
+  ],
+  "unnamed_elements_without_textual_equivalent": [
+    {
+      "reason": "Unnamed nodes parse in the graphical grammar, but several have no textual equivalent in SysMLv2.g4: `part;`, `attribute;`, `enum;`, `part def;`, `part def :> Base;`, `attribute = 3;` and `comment /* x */` are rejected there, while `part : Engine;`, `part [2];` and `package;` are accepted. The lowering reports the unnamed forms without a textual equivalent as unsupported (GraphicalMapping row construct:unnamed-without-textual-form)."
+    }
+  ]
+}

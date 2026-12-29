@@ -1,0 +1,45 @@
+// expect: 14 construct:duplicate-declaration
+// expect: 16 construct:duplicate-declaration
+// expect: 18 construct:duplicate-declaration
+// expect: 25 construct:duplicate-declaration
+// expect: 32 construct:duplicate-declaration
+// expect: 40 construct:duplicate-declaration
+// expect: 42 construct:duplicate-declaration
+// reason: two members of one namespace would have the same name
+diagram general-view {
+    package-with-name-in-tab p {
+        P
+        general-view {
+            part n1 { «part» a }
+            part n2 { «part» 'a' }
+            part-def n6 { «part def» <s> D }
+            part-def n7 { «part def» s }
+            part-def n8 { «part def» H }
+            part-def n9 { «part def» G «alias» H }
+        }
+    }
+    part-def n3 {
+        «part def» B
+        parts-compartment {
+            y;
+            y;
+        }
+    }
+    part-def n4 {
+        «part def» C
+        parts-compartment { z; }
+    }
+    part n5 { «part» z }
+    composite-feature-membership e1 (n5 -> n4)
+    package-with-name-in-tab r {
+        R
+        general-view {
+            package-with-name-inside a { A }
+            package-with-name-inside b { B }
+            binary-dependency dp1 (a -> b) { d }
+            binary-dependency dp2 (b -> a) { d }
+            part n10 { «part» e }
+            binary-dependency dp3 (a -> b) { e }
+        }
+    }
+}

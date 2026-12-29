@@ -1,0 +1,8 @@
+// expect: 7 construct:edge-at-inherited-node
+// reason: an inherited node declares nothing
+diagram general-view {
+    part-def n1 { «part def» A }
+    part n2 { «part» ^p : A }
+    part n3 { «part» q }
+    subsetting e1 (n3 -> n2)
+}

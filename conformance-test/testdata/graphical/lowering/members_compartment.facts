@@ -1,0 +1,16 @@
+// rows: compartment:members-compartment
+// follows: Table 3, row 'Package with members compartment'
+AttributeUsage Holder::x
+Documentation Holder::_ about Holder
+Package Package1
+PartDefinition Holder
+PartDefinition Holder::Inner
+PartDefinition Package1::PartDef1
+PartDefinition Package1::PartDef2
+PartUsage Package1::part1
+PartUsage Package1::part2
+referential Holder::x
+referential Package1::part1
+referential Package1::part2
+typing Package1::part1 -> Package1::PartDef1
+typing Package1::part2 -> Package1::PartDef2

@@ -1,0 +1,20 @@
+// expect: 9 construct:variant-enum
+// expect: 14 construct:variant-enum
+// expect: 17 construct:variant-enum
+// reason: variant enum x; is rejected
+diagram general-view {
+    enumeration-def n0 { «enum def» E }
+    part-def n1 {
+        «variation part def» V
+        variants-compartment { enum x : E; }
+    }
+    part-def n2 {
+        «variation part def» W
+        general-compartment {
+            enumeration n3 { «enum» y : E }
+        }
+    }
+    enumeration n4 { «enum» z : E }
+    part-def n5 { «variation part def» X }
+    owned-membership e1 (n4 -> n5)
+}

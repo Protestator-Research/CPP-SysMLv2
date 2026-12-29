@@ -1,0 +1,21 @@
+diagram general-view {
+    package-with-name-in-tab p1 {
+        VehicleModel
+        general-view {
+            part-def n1 layout (40, 30, 200, 120) {
+                «abstract part def» Vehicle
+                attributes-compartment {
+                    mass : ScalarValues::Real;
+                    ^ name : ScalarValues::String;
+                    …
+                }
+            }
+            part-def n2 { «part def» Car }
+            part-def n3 { «part def» Engine }
+            part n4 { «part» engine : Engine [1] }
+
+            subclassification e1 (n2 -> n1)
+            composite-feature-membership e2 (n4 -> n2)
+        }
+    }
+}

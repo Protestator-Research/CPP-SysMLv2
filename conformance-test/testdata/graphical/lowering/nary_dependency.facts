@@ -1,0 +1,8 @@
+// rows: node:n-ary-association-dot, edge:n-ary-dependency-client-link, edge:n-ary-dependency-supplier-link
+// follows: Table 1, row 'Dependency - nary'
+Package Package1
+Package Package2
+Package Package3
+Package Package4
+dependency Use: Package1 -> Package3, Package4
+dependency _: Package1, Package2 -> Package3, Package4

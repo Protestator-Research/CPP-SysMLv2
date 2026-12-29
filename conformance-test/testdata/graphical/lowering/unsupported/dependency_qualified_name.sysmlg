@@ -1,0 +1,7 @@
+// expect: 6 construct:dependency-qualified-name
+// reason: a dependency declaration takes no qualified name
+diagram general-view {
+    package-with-name-inside p1 { A }
+    package-with-name-inside p2 { B }
+    binary-dependency d1 (p1 -> p2) { A::uses }
+}

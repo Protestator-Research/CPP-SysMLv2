@@ -1,0 +1,12 @@
+// rows: edge:annotation-link, annotation:comment, node:comment-without-keyword, node:comment-with-keyword
+// follows: Table 2, row 'Annotation'; an unnamed comment with one link is written in the body of the annotated element
+Comment A::_ about A
+Comment B::_ about B
+Comment Comment3 about P::Comment1
+Comment P::Comment1 about A
+Comment P::Comment2 about A, B
+ItemUsage A
+Package P
+PartUsage B
+referential A
+referential B

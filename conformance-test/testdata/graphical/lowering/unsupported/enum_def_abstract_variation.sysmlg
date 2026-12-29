@@ -1,0 +1,7 @@
+// expect: 5 construct:enum-def-abstract-variation
+// expect: 6 construct:enum-def-abstract-variation
+// reason: there is no abstract or variation enumeration definition
+diagram general-view {
+    enumeration-def n1 { «abstract enum def» E }
+    enumeration-def n2 { «variation enum def» F }
+}

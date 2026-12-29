@@ -1,0 +1,23 @@
+// rows: compartment:directed-features-compartment, construct:directed-visibility, construct:derived-entry
+// follows: graphical BNF directed-features-compartment (no table row)
+AttributeUsage Holder::b
+AttributeUsage Holder::e
+ItemUsage Holder::c
+PartDefinition Holder
+PartDefinition T
+PartUsage Holder::a
+PartUsage Holder::d
+derived Holder::e
+direction Holder::a in
+direction Holder::b out
+direction Holder::c inout
+direction Holder::d in
+direction Holder::e out
+referential Holder::a
+referential Holder::b
+referential Holder::c
+referential Holder::d
+referential Holder::e
+typing Holder::a -> T
+typing Holder::d -> T
+visibility Holder::d private

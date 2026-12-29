@@ -1,0 +1,14 @@
+// rows: node:extended-def, node:extended-usage
+// follows: graphical BNF extended-def and extended-usage (no table row)
+diagram general-view {
+    package-with-name-in-tab p1 {
+        P
+        general-view {
+            extended-def n1 { «abstract #m def» X }
+            part-def n2 { «part def» D }
+            extended-usage n3 { «#m» x : D }
+            extended-usage n4 { «ref #m» y }
+        }
+        members-compartment { metadata def m; }
+    }
+}

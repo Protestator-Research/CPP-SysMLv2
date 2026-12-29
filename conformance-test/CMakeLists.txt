@@ -132,6 +132,62 @@ target_include_directories(conformance-lexer PRIVATE ${CONFORMANCE_LIBRARY_INCLU
 add_test(NAME conformance-lexer COMMAND conformance-lexer)
 set_tests_properties(conformance-lexer PROPERTIES LABELS lexer)
 
+# Diagram description format .sysmlg (graphical notation): diagram graph and structural validation.
+add_executable(conformance-graphical
+        src/graphical/TestDiagramGraph.cpp
+        src/graphical/TestGraphicalMapping.cpp
+        src/graphical/TestDiagramLowering.cpp
+        src/graphical/TestDiagramLoweringMatrix.cpp
+        src/graphical/TestGraphicalWorkspace.cpp
+        src/graphical/TestGraphicalCoverage.cpp
+        src/graphical/TestGraphicalVariants.cpp
+        src/graphical/ModelFacts.h)
+target_link_libraries(conformance-graphical ${CONFORMANCE_LIBRARY_LINK_LIBS})
+target_include_directories(conformance-graphical PRIVATE ${CONFORMANCE_LIBRARY_INCLUDE_DIRS} ../sysml/include)
+target_compile_definitions(conformance-graphical PRIVATE
+        CONFORMANCE_GRAPHICAL_DIR="${CMAKE_CURRENT_SOURCE_DIR}/testdata/graphical"
+        SYSML_LIBRARY_DIR="${CMAKE_SOURCE_DIR}/resources/sysml.library"
+        CONFORMANCE_GRAPHICAL_HEADERS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../filehandling/include/sysmlv2/graphical"
+        CONFORMANCE_GRAPHICAL_GRAMMAR_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../filehandling/resources/grammars"
+        CONFORMANCE_README="${CMAKE_CURRENT_SOURCE_DIR}/../README.md")
+add_test(NAME conformance-graphical COMMAND conformance-graphical)
+set_tests_properties(conformance-graphical PROPERTIES LABELS graphical)
+
+# The two tools of the graphical grammar as tests. The self-check compares SysMLv2Graphical.g4 with the pinned manifest and deviations file
+# (the comparison with the BNF of the standard needs a file that is not part of the repository). The second test fails if the checked-in
+# parser is not what ANTLR generates from the grammars, for example after a change of SysMLv2.g4 or KerML.g4 alone; it needs Java 11 or
+# later (ANTLR 4.13) and the ANTLR jar. Both tests are always registered; one that cannot run is disabled, so that CTest says so.
+find_package(Python3 COMPONENTS Interpreter)
+find_package(Java 11 COMPONENTS Runtime)
+set(GRAPHICAL_ANTLR_JAR ${CMAKE_CURRENT_SOURCE_DIR}/../tools/antlr-4.13.2-complete.jar)
+set(GRAPHICAL_TOOLS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../filehandling/tools)
+set(GRAPHICAL_PYTHON python3)
+if(Python3_Interpreter_FOUND)
+    set(GRAPHICAL_PYTHON ${Python3_EXECUTABLE})
+endif()
+set(GRAPHICAL_JAVA java)
+if(Java_JAVA_EXECUTABLE)
+    set(GRAPHICAL_JAVA ${Java_JAVA_EXECUTABLE})
+endif()
+add_test(NAME graphical-grammar-check
+        COMMAND ${GRAPHICAL_PYTHON} ${GRAPHICAL_TOOLS_DIR}/check_graphical_grammar.py --self-check)
+add_test(NAME graphical-parser-up-to-date
+        COMMAND ${GRAPHICAL_PYTHON} ${GRAPHICAL_TOOLS_DIR}/generate_graphical_parser.py
+                --check --java ${GRAPHICAL_JAVA} --jar ${GRAPHICAL_ANTLR_JAR})
+set_tests_properties(graphical-grammar-check graphical-parser-up-to-date PROPERTIES LABELS graphical)
+if(NOT Python3_Interpreter_FOUND)
+    message(STATUS "Tests graphical-grammar-check and graphical-parser-up-to-date are disabled: no Python 3 interpreter found")
+    set_tests_properties(graphical-grammar-check graphical-parser-up-to-date PROPERTIES DISABLED TRUE)
+endif()
+if(NOT Java_FOUND OR NOT Java_Runtime_FOUND)
+    message(STATUS "Test graphical-parser-up-to-date is disabled: no Java runtime 11 or later found")
+    set_tests_properties(graphical-parser-up-to-date PROPERTIES DISABLED TRUE)
+endif()
+if(NOT EXISTS ${GRAPHICAL_ANTLR_JAR})
+    message(STATUS "Test graphical-parser-up-to-date is disabled: ${GRAPHICAL_ANTLR_JAR} is missing")
+    set_tests_properties(graphical-parser-up-to-date PROPERTIES DISABLED TRUE)
+endif()
+
 add_executable(conformance-syntax
         src/syntax/TestSyntax.cpp
         src/support/TestHelpers.h)

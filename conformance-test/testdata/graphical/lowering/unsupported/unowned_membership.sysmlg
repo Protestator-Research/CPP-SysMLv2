@@ -1,0 +1,7 @@
+// expect: 6 edge:unowned-membership
+// reason: the symbol has no label, so the alias name cannot be written
+diagram general-view {
+    package-with-name-inside p0 { Package0 }
+    package-with-name-inside p1 { Package1 }
+    unowned-membership e1 (p1 -> p0)
+}

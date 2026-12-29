@@ -1,0 +1,11 @@
+// rows: node:package-with-name-inside, node:package-with-name-in-tab, compartment:general-compartment, construct:unnamed-with-textual-form
+// follows: Table 3, rows 'Package (name in body)', 'Package (name in tab)', 'Package with owned members'
+Package Package1
+Package Package3
+Package Package3::Package4
+Package _
+PartDefinition Package3::Part2
+PartUsage Package3::part2
+referential Package3::part2
+short Package3 p3
+typing Package3::part2 -> Package3::Part2

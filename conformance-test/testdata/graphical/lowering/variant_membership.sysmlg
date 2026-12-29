@@ -1,0 +1,10 @@
+// rows: construct:variant-by-ownership, edge:owned-membership
+// follows: Table 4, row 'Variant Membership' (`«variant part»` cannot be written in the format)
+diagram general-view {
+    part-def d1 { «part def» Part1 }
+    part n1 { «variation part» part1 : Part1 }
+    part n2 { «part» part1a : Part1 }
+    part n3 { «part» part1b : Part1 }
+    owned-membership e1 (n2 -> n1)
+    owned-membership e2 (n3 -> n1)
+}

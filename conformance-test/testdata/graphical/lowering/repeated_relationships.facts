@@ -1,0 +1,18 @@
+// rows: construct:repeated-relationship, construct:specialization-append-usage, edge:subclassification, edge:definition, edge:binary-dependency, edge:n-ary-dependency-client-link, edge:n-ary-dependency-supplier-link, edge:import, edge:annotation-link
+// follows: a relationship stated twice is written once, at its first occurrence; different edges of one kind are all written
+Comment N about A
+Comment _ in (dependency _: P1 -> P2) about (dependency _: P1 -> P2)
+Comment _ in (import of P1) about (import of P1)
+Package P1
+Package P2
+Package P3
+PartDefinition A
+PartDefinition B
+PartUsage x
+dependency _: P1 -> P2
+dependency _: P2, P1 -> P3
+import P3 membership P1 private
+referential x
+subclassification B -> A
+typing x -> A
+typing x -> B

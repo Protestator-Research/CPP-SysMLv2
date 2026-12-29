@@ -1,0 +1,40 @@
+// The new single-word keywords stay usable as ordinary names and identifiers, and `annotation - link` is an expression.
+diagram diagram general-view {
+    package-with-name-in-tab layout layout (1, 2, 3, 4) {
+        definition
+        members-compartment {
+            attribute diagram : Real;
+            attribute subclassification : Real;
+            attribute performs : Real;
+            part def satisfied;
+        }
+        relationships-compartment {
+            defines defines;
+            specialized by specialized;
+        }
+    }
+    part-def definition {
+        «part def» subsetting :> definition::satisfied
+        attributes-compartment {
+            definition : Real;
+            subsetting : Real;
+            layout : Real;
+            enumeration : Real;
+            subclassification : Real;
+            diagram : Real;
+            defines : Real;
+            specialized : Real;
+            subsetted : Real;
+            performs : Real;
+            performed : Real;
+            allocated : Real;
+            satisfied : Real;
+            element : Real;
+            difference : Real = annotation - link;
+            sum : Real = definition + layout * subsetting;
+        }
+    }
+    attribute-def allocated { «attribute def» specialized }
+    attribute satisfied { «attribute» performed }
+    definition enumeration (satisfied -> allocated)
+}

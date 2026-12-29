@@ -143,6 +143,7 @@ void SysMLv2ListenerImplementation::enterStart(SysMLv2Parser::StartContext*) {
 	MemberMarks.clear();
 	SkippedContexts.clear();
 	RootAnnotators.clear();
+	ReferentialByKeyword.clear();
 }
 
 void SysMLv2ListenerImplementation::enterEveryRule(antlr4::ParserRuleContext* ctx) {
@@ -198,6 +199,38 @@ bool SysMLv2ListenerImplementation::shouldApplyToTop(antlr4::ParserRuleContext* 
 	return true;
 }
 
+// SysML 8.2.2.6.2, Note 1: a usage is composite unless the notation or the validation constraints make it referential. Needs the
+// memberships that buildOwnership creates: the owningType of a usage is the type that owns it through a FeatureMembership (a variant or
+// a member of a package has none). A usage that is owned through a return, subject, actor or stakeholder membership also has the direction
+// of that membership, unless one is written. The `else if` of an if, a parameter too, gets its direction in enterIf_node; no other usage
+// owned through a plain ParameterMembership gets one.
+static void determineImplicitUsageFlags(const std::shared_ptr<SysMLv2::Entities::Usage>& usage, bool declaredReferential) {
+	const auto membership = usage->owningMembership();
+	if (!usage->direction().has_value()) {
+		if (std::dynamic_pointer_cast<KerML::Entities::ReturnParameterMembership>(membership)) usage->setDirection(KerML::Entities::OUT);
+		else if (std::dynamic_pointer_cast<SysMLv2::Entities::SubjectMembership>(membership) ||
+		         std::dynamic_pointer_cast<SysMLv2::Entities::ActorMembership>(membership) ||
+		         std::dynamic_pointer_cast<SysMLv2::Entities::StakeholderMembership>(membership))
+			usage->setDirection(KerML::Entities::IN);
+	}
+	std::shared_ptr<KerML::Entities::Element> owningType;
+	if (std::dynamic_pointer_cast<KerML::Entities::FeatureMembership>(membership)) owningType = usage->owner();
+
+	// Note 1 does not list bindings and successions; they are referential as in the XMI of the standard library, where none is composite.
+	const bool referential = declaredReferential || usage->direction().has_value() || usage->isEnd() || !owningType ||
+		std::dynamic_pointer_cast<SysMLv2::Entities::BindingConnectorAsUsage>(usage) ||
+		std::dynamic_pointer_cast<SysMLv2::Entities::SuccessionAsUsage>(usage) ||
+		std::dynamic_pointer_cast<SysMLv2::Entities::ReferenceUsage>(usage) ||
+		std::dynamic_pointer_cast<SysMLv2::Entities::AttributeUsage>(usage) ||
+		std::dynamic_pointer_cast<SysMLv2::Entities::EventOccurrenceUsage>(usage) ||
+		std::dynamic_pointer_cast<SysMLv2::Entities::AttributeDefinition>(owningType) ||
+		std::dynamic_pointer_cast<SysMLv2::Entities::AttributeUsage>(owningType) ||
+		(std::dynamic_pointer_cast<SysMLv2::Entities::PortUsage>(usage) &&
+		 !std::dynamic_pointer_cast<SysMLv2::Entities::PortDefinition>(owningType) &&
+		 !std::dynamic_pointer_cast<SysMLv2::Entities::PortUsage>(owningType));
+	usage->setIsComposite(!referential);
+}
+
 // Nothing is resolved here: the recorded references are resolved by a SysMLv2::Files::Workspace, over all loaded sources.
 void SysMLv2ListenerImplementation::exitStart(SysMLv2Parser::StartContext*) {
 	computeVisibilities();
@@ -208,10 +241,17 @@ void SysMLv2ListenerImplementation::exitStart(SysMLv2Parser::StartContext*) {
 	input.visibility = &Recorder.data.visibility;
 	const auto root = SysMLv2::Files::buildOwnership(input);
 	OwnershipKinds.clear();
+	for (const auto& element : Elements) {
+		if (const auto usage = std::dynamic_pointer_cast<SysMLv2::Entities::Usage>(element))
+			determineImplicitUsageFlags(usage, ReferentialByKeyword.count(usage.get()) != 0);
+	}
+	ReferentialByKeyword.clear();
 	// Top level annotating elements without `about` annotate the root namespace.
 	if (root) {
 		for (const auto& annotator : RootAnnotators) {
 			annotator->appendAnnotatedElement(root);
+			if (const auto documentation = std::dynamic_pointer_cast<KerML::Entities::Documentation>(annotator))
+				documentation->setDocumentedElement(root);
 			// A top level textual representation represents the root namespace (as in the KerML listener and the XMI reader).
 			if (const auto representation = std::dynamic_pointer_cast<KerML::Entities::TextualRepresentation>(annotator)) {
 				auto representations = root->textualRepresentation();
@@ -330,9 +370,15 @@ void SysMLv2ListenerImplementation::exitDocumentation(SysMLv2Parser::Documentati
 	auto documentation = std::make_shared<KerML::Entities::Documentation>(parent, locale, body);
 	applyIdentification(ctx->identification(), documentation);
 	Elements.push_back(documentation);
+	// A documentation is owned by and annotates the element whose body contains it, like a comment without `about`. The body of a relationship
+	// (dependency, import) has no membership from which buildOwnership could take the owner.
 	if (!ParentStack.empty()) {
-		ParentStack.top()->appendOwnedElement(documentation);
+		documentation->appendAnnotatedElement(parent);
+		documentation->setOwner(parent);
+		parent->appendOwnedElement(documentation);
 	}
+	else
+		RootAnnotators.push_back(documentation);
 }
 
 void SysMLv2ListenerImplementation::exitTextual_representation(SysMLv2Parser::Textual_representationContext* ctx) {
@@ -556,8 +602,6 @@ void SysMLv2ListenerImplementation::exitSubject_usage(SysMLv2Parser::Subject_usa
 	}
 }
 
-static void applyRefPrefix(SysMLv2Parser::Ref_prefixContext* refCtx, const std::shared_ptr<KerML::Entities::Feature>& feature);
-
 // EndUsagePrefix = isEnd ?= 'end' ( OwnedCrossFeatureMember )?
 void SysMLv2ListenerImplementation::exitEnd_usage_prefix(SysMLv2Parser::End_usage_prefixContext* ctx) {
 	if (ParentStack.empty() || !ctx || !shouldApplyToTop(ctx)) return;
@@ -594,7 +638,6 @@ void SysMLv2ListenerImplementation::enterOwned_cross_feature(SysMLv2Parser::Owne
 	auto cross = std::make_shared<SysMLv2::Entities::ReferenceUsage>();
 	ParentStack.push(cross);
 	recordPush(ctx, cross);
-	if (ctx->basic_usage_prefix()) applyRefPrefix(ctx->basic_usage_prefix()->ref_prefix(), cross);
 }
 
 void SysMLv2ListenerImplementation::exitOwned_cross_feature(SysMLv2Parser::Owned_cross_featureContext* ctx) {
@@ -664,9 +707,15 @@ static void applyFeatureDirectionFromContext(SysMLv2Parser::Feature_directionCon
 }
 
 // RefPrefix = direction? derived? (abstract|variation)? isConstant ?= 'constant'?. In SysML isVariable is derived, so only isConstant is set.
+// A variation is always abstract (validateUsageVariationIsAbstract).
 static void applyRefPrefix(SysMLv2Parser::Ref_prefixContext* refCtx, const std::shared_ptr<KerML::Entities::Feature>& feature) {
 	if (!refCtx || !feature) return;
 	applyFeatureDirectionFromContext(refCtx->feature_direction(), feature);
+	if (refCtx->KEYWORD_DERIVED() != nullptr) feature->setIsDerived(true);
+	if (refCtx->KEYWORD_ABSTRACT() != nullptr || refCtx->KEYWORD_VARIATION() != nullptr) feature->setAbstract(true);
+	if (refCtx->KEYWORD_VARIATION() != nullptr) {
+		if (const auto usage = std::dynamic_pointer_cast<SysMLv2::Entities::Usage>(feature)) usage->setIsVariation(true);
+	}
 	if (refCtx->KEYWORD_CONSTANT() != nullptr) feature->setIsConstant(true);
 }
 
@@ -676,24 +725,22 @@ static void applyPortionKind(SysMLv2Parser::Portion_kindContext* pkCtx, const st
 	else if (pkCtx->KEYWORD_TIMESLICE() != nullptr) occUsage->setPortionKind(SysMLv2::Entities::PortionKind::timeslice);
 }
 
-void SysMLv2ListenerImplementation::applyUsagePrefix(SysMLv2Parser::Usage_prefixContext* prefix, const std::shared_ptr<KerML::Entities::Feature>& feature) {
-	if (!prefix || !feature) return;
-	auto unextended = prefix->unextended_usage_prefix();
-	if (!unextended) return;
-	auto basicPrefix = unextended->basic_usage_prefix();
-	if (!basicPrefix) return;
-	auto refPrefix = basicPrefix->ref_prefix();
-	if (!refPrefix) return;
-	applyRefPrefix(refPrefix, feature);
+// The `terminate` node does not create an element: its prefix must not be applied to the element that encloses it.
+bool SysMLv2ListenerImplementation::isPrefixOfTerminate(antlr4::ParserRuleContext* ctx) const {
+	for (auto* c = ctx; c != nullptr; c = c->parent ? dynamic_cast<antlr4::ParserRuleContext*>(c->parent) : nullptr) {
+		if (PushedByContext.count(c) != 0) return false;
+		if (dynamic_cast<SysMLv2Parser::Terminate_nodeContext*>(c) != nullptr) return true;
+	}
+	return false;
 }
 
-void SysMLv2ListenerImplementation::applyOccurrenceUsagePrefix(SysMLv2Parser::Occurrence_usage_prefixContext* prefix, const std::shared_ptr<KerML::Entities::Feature>& feature) {
-	if (!prefix || !feature) return;
-	auto basicPrefix = prefix->basic_usage_prefix();
-	if (!basicPrefix) return;
-	auto refPrefix = basicPrefix->ref_prefix();
-	if (!refPrefix) return;
-	applyRefPrefix(refPrefix, feature);
+// BasicUsagePrefix = RefPrefix ( isReference ?= 'ref' )?. The usage that the enclosing rule pushed is on top of the stack.
+void SysMLv2ListenerImplementation::exitBasic_usage_prefix(SysMLv2Parser::Basic_usage_prefixContext* ctx) {
+	if (ParentStack.empty() || !ctx || isPrefixOfTerminate(ctx)) return;
+	if (auto feature = std::dynamic_pointer_cast<KerML::Entities::Feature>(ParentStack.top())) {
+		applyRefPrefix(ctx->ref_prefix(), feature);
+		if (ctx->KEYWORD_REF() != nullptr) ReferentialByKeyword.insert(feature.get());
+	}
 }
 
 void SysMLv2ListenerImplementation::applyFeatureSpecializationPart(SysMLv2Parser::Feature_specialization_partContext* part, const std::shared_ptr<KerML::Entities::Feature>& feature) {
@@ -741,24 +788,25 @@ void SysMLv2ListenerImplementation::exitMultiplicity_part(SysMLv2Parser::Multipl
 	if (ParentStack.empty() || !ctx) return;
 	auto feature = std::dynamic_pointer_cast<KerML::Entities::Feature>(ParentStack.top());
 	if (!feature) return;
-	std::string text = ctx->getText();
-	if (text.find("nonunique") != std::string::npos) feature->setIsUnique(false);
-	if (text.find("ordered") != std::string::npos) feature->setIsOrdered(true);
-	else feature->setIsOrdered(false);
+	// Only the keywords count: the text of the part also contains the names written in the bounds.
+	if (ctx->KEYWORD_NONUNIQUE()) feature->setIsUnique(false);
+	if (ctx->KEYWORD_ORDERED()) feature->setIsOrdered(true);
 }
 
 void SysMLv2ListenerImplementation::enterMultiplicity_bounds(SysMLv2Parser::Multiplicity_boundsContext*) {}
+
+// BasicDefinitionPrefix = abstract | variation. The definition that the enclosing rule pushed is on top of the stack (prefix metadata comes
+// after this prefix). A variation is always abstract (validateDefinitionVariationIsAbstract).
+void SysMLv2ListenerImplementation::exitBasic_definition_prefix(SysMLv2Parser::Basic_definition_prefixContext* ctx) {
+	if (ParentStack.empty() || !ctx) return;
+	const auto definition = std::dynamic_pointer_cast<SysMLv2::Entities::Definition>(ParentStack.top());
+	if (!definition) return;
+	definition->setAbstract(true);
+	if (ctx->KEYWORD_VARIATION() != nullptr) definition->setIsVariation(true);
+}
+
 void SysMLv2ListenerImplementation::exitOccurrence_definition_prefix(SysMLv2Parser::Occurrence_definition_prefixContext* ctx) {
 	if (ParentStack.empty() || !ctx) return;
-	if (auto type = std::dynamic_pointer_cast<KerML::Entities::Type>(ParentStack.top())) {
-		std::string text = ctx->getText();
-		if (text.find("abstract") != std::string::npos) type->setAbstract(true);
-		if (text.find("variation") != std::string::npos) {
-			if (auto def = std::dynamic_pointer_cast<SysMLv2::Entities::Definition>(type)) {
-				def->setIsVariation(true);
-			}
-		}
-	}
 	if (ctx->KEYWORD_INDIVIDUAL() != nullptr) {
 		if (auto occDef = std::dynamic_pointer_cast<SysMLv2::Entities::OccurrenceDefinition>(ParentStack.top())) {
 			occDef->setIsIndividual(true);
@@ -766,31 +814,8 @@ void SysMLv2ListenerImplementation::exitOccurrence_definition_prefix(SysMLv2Pars
 	}
 }
 
-void SysMLv2ListenerImplementation::exitDefinition_prefix(SysMLv2Parser::Definition_prefixContext* ctx) {
-	if (ParentStack.empty() || !ctx) return;
-	if (auto type = std::dynamic_pointer_cast<KerML::Entities::Type>(ParentStack.top())) {
-		std::string text = ctx->getText();
-		if (text.find("abstract") != std::string::npos) type->setAbstract(true);
-		if (text.find("variation") != std::string::npos) {
-			if (auto def = std::dynamic_pointer_cast<SysMLv2::Entities::Definition>(type)) {
-				def->setIsVariation(true);
-			}
-		}
-	}
-}
-
-void SysMLv2ListenerImplementation::exitUsage_prefix(SysMLv2Parser::Usage_prefixContext* ctx) {
-	if (ParentStack.empty() || !ctx) return;
-	if (auto feat = std::dynamic_pointer_cast<KerML::Entities::Feature>(ParentStack.top())) {
-		applyUsagePrefix(ctx, feat);
-	}
-}
-
 void SysMLv2ListenerImplementation::exitOccurrence_usage_prefix(SysMLv2Parser::Occurrence_usage_prefixContext* ctx) {
-	if (ParentStack.empty() || !ctx) return;
-	if (auto feat = std::dynamic_pointer_cast<KerML::Entities::Feature>(ParentStack.top())) {
-		applyOccurrenceUsagePrefix(ctx, feat);
-	}
+	if (ParentStack.empty() || !ctx || isPrefixOfTerminate(ctx)) return;
 	if (auto occUsage = std::dynamic_pointer_cast<SysMLv2::Entities::OccurrenceUsage>(ParentStack.top())) {
 		if (ctx->KEYWORD_INDIVIDUAL() != nullptr) {
 			occUsage->setIsIndividual(true);
@@ -909,25 +934,20 @@ void SysMLv2ListenerImplementation::exitMultiplicity_bounds(SysMLv2Parser::Multi
 
 // Definition-Family Implementierungen
 template<typename T>
-static void handleDefEnter(std::stack<std::shared_ptr<KerML::Entities::Element>>& parentStack, antlr4::ParserRuleContext* ctx,
+static std::shared_ptr<T> handleDefEnter(std::stack<std::shared_ptr<KerML::Entities::Element>>& parentStack, antlr4::ParserRuleContext* ctx,
                             std::map<antlr4::ParserRuleContext*, std::weak_ptr<KerML::Entities::Element>>* pushMap = nullptr) {
 	auto def = std::make_shared<T>();
 	parentStack.push(def);
 	if (pushMap && ctx) (*pushMap)[ctx] = def;
+	return def;
 }
 
 template<typename T>
-static void handleDefExit(std::stack<std::shared_ptr<KerML::Entities::Element>>& parentStack, std::vector<std::shared_ptr<KerML::Entities::Element>>& elements, antlr4::ParserRuleContext* ctx = nullptr) {
+static void handleDefExit(std::stack<std::shared_ptr<KerML::Entities::Element>>& parentStack, std::vector<std::shared_ptr<KerML::Entities::Element>>& elements) {
 	if (parentStack.empty()) return;
 	auto def = std::dynamic_pointer_cast<T>(parentStack.top());
 	if (!def) return;
 	parentStack.pop();
-
-	if (ctx) {
-		std::string text = ctx->getText();
-		if (text.find("abstract") != std::string::npos) def->setAbstract(true);
-		if (text.find("variation") != std::string::npos) def->setIsVariation(true);
-	}
 
 	elements.push_back(def);
 	if (!parentStack.empty()) {
@@ -940,8 +960,8 @@ static void handleDefExit(std::stack<std::shared_ptr<KerML::Entities::Element>>&
 void SysMLv2ListenerImplementation::enter##Name(SysMLv2Parser::Name##Context* ctx) { \
     handleDefEnter<Type>(ParentStack, ctx, &PushedByContext); \
 } \
-void SysMLv2ListenerImplementation::exit##Name(SysMLv2Parser::Name##Context* ctx) { \
-    handleDefExit<Type>(ParentStack, Elements, ctx); \
+void SysMLv2ListenerImplementation::exit##Name(SysMLv2Parser::Name##Context*) { \
+    handleDefExit<Type>(ParentStack, Elements); \
 }
 
 DEFINE_DEF_METHODS(Part_definition, SysMLv2::Entities::PartDefinition)
@@ -961,8 +981,6 @@ DEFINE_DEF_METHODS(Verification_case_definition, SysMLv2::Entities::Verification
 DEFINE_DEF_METHODS(View_definition, SysMLv2::Entities::ViewDefinition)
 DEFINE_DEF_METHODS(Viewpoint_definition, SysMLv2::Entities::ViewpointDefinition)
 DEFINE_DEF_METHODS(Rendering_definition, SysMLv2::Entities::RenderingDefinition)
-DEFINE_DEF_METHODS(Metadata_definition, SysMLv2::Entities::MetadataDefinition)
-DEFINE_DEF_METHODS(Enumeration_definition, SysMLv2::Entities::EnumerationDefinition)
 DEFINE_DEF_METHODS(State_definition, SysMLv2::Entities::StateDefinition)
 DEFINE_DEF_METHODS(Constraint_definition, SysMLv2::Entities::ConstraintDefinition)
 DEFINE_DEF_METHODS(Extended_definition, SysMLv2::Entities::Definition)
@@ -973,6 +991,23 @@ DEFINE_DEF_METHODS(Flow_definition, SysMLv2::Entities::FlowDefinition)
 // element instead (e.g. the package). Wiring it through DEFINE_DEF_METHODS gives it the
 // same push/identify/pop/attach behavior as every other *_definition rule.
 DEFINE_DEF_METHODS(Use_case_definition, SysMLv2::Entities::UseCaseDefinition)
+
+// `metadata def` has its own `abstract` keyword instead of a BasicDefinitionPrefix.
+void SysMLv2ListenerImplementation::enterMetadata_definition(SysMLv2Parser::Metadata_definitionContext* ctx) {
+	const auto def = handleDefEnter<SysMLv2::Entities::MetadataDefinition>(ParentStack, ctx, &PushedByContext);
+	if (ctx->KEYWORD_ABSTRACT() != nullptr) def->setAbstract(true);
+}
+void SysMLv2ListenerImplementation::exitMetadata_definition(SysMLv2Parser::Metadata_definitionContext*) {
+	handleDefExit<SysMLv2::Entities::MetadataDefinition>(ParentStack, Elements);
+}
+
+// An enumeration definition is always a variation and therefore abstract.
+void SysMLv2ListenerImplementation::enterEnumeration_definition(SysMLv2Parser::Enumeration_definitionContext* ctx) {
+	handleDefEnter<SysMLv2::Entities::EnumerationDefinition>(ParentStack, ctx, &PushedByContext)->setAbstract(true);
+}
+void SysMLv2ListenerImplementation::exitEnumeration_definition(SysMLv2Parser::Enumeration_definitionContext*) {
+	handleDefExit<SysMLv2::Entities::EnumerationDefinition>(ParentStack, Elements);
+}
 
 void SysMLv2ListenerImplementation::enterIndividual_definition(SysMLv2Parser::Individual_definitionContext* ctx) {
 	auto def = std::make_shared<SysMLv2::Entities::OccurrenceDefinition>();
@@ -1022,16 +1057,26 @@ DEFINE_USAGE_METHODS(Perform_action_usage, SysMLv2::Entities::PerformActionUsage
 DEFINE_USAGE_METHODS(Accept_node, SysMLv2::Entities::AcceptActionUsage)
 DEFINE_USAGE_METHODS(Send_node, SysMLv2::Entities::SendActionUsage)
 DEFINE_USAGE_METHODS(Assignment_node, SysMLv2::Entities::AssignmentActionUsage)
-DEFINE_USAGE_METHODS(If_node, SysMLv2::Entities::IfActionUsage)
 DEFINE_USAGE_METHODS(While_loop_node, SysMLv2::Entities::WhileLoopActionUsage)
 DEFINE_USAGE_METHODS(For_loop_node, SysMLv2::Entities::ForLoopActionUsage)
 
-// The control nodes (`merge`, `decide`, `join`, `fork`) are usages of their own: `isComposite ?= keyword`. Their ControlNodePrefix
+// IfNodeParameterMember : ParameterMembership: the `else if` of an if is an input parameter of it (a written direction, applied with the
+// prefix, replaces this one).
+void SysMLv2ListenerImplementation::enterIf_node(SysMLv2Parser::If_nodeContext* ctx) {
+	handleUsageEnter<SysMLv2::Entities::IfActionUsage>(ParentStack, &PushedByContext, ctx);
+	if (ctx && dynamic_cast<SysMLv2Parser::If_node_parameter_memberContext*>(ctx->parent) != nullptr) {
+		if (const auto feature = std::dynamic_pointer_cast<KerML::Entities::Feature>(ParentStack.top())) feature->setDirection(KerML::Entities::IN);
+	}
+}
+void SysMLv2ListenerImplementation::exitIf_node(SysMLv2Parser::If_nodeContext*) {
+	handleUsageExit<SysMLv2::Entities::IfActionUsage>(ParentStack, Elements);
+}
+
+// The control nodes (`merge`, `decide`, `join`, `fork`) are usages of their own. Their ControlNodePrefix
 // (a child of the node) is applied on exit of the prefix, see exitControl_node_prefix.
 #define DEFINE_CONTROL_NODE_METHODS(Name, Type) \
 void SysMLv2ListenerImplementation::enter##Name(SysMLv2Parser::Name##Context* ctx) { \
     handleUsageEnter<Type>(ParentStack, &PushedByContext, ctx); \
-    if (auto node = std::dynamic_pointer_cast<Type>(ParentStack.top())) node->setIsComposite(true); \
 } \
 void SysMLv2ListenerImplementation::exit##Name(SysMLv2Parser::Name##Context*) { \
     handleUsageExit<Type>(ParentStack, Elements); \
@@ -1058,14 +1103,9 @@ void SysMLv2ListenerImplementation::exitControl_node_prefix(SysMLv2Parser::Contr
 // element whose prefix it belongs to (the owner is on top of the stack, because the prefix is a child of the usage/definition/package).
 void SysMLv2ListenerImplementation::enterPrefix_metadata_usage(SysMLv2Parser::Prefix_metadata_usageContext* ctx) {
 	// The prefix of a `terminate` belongs to an element that is not pushed, so there is no owner.
-	for (antlr4::tree::ParseTree* node = ctx ? ctx->parent : nullptr; node; node = node->parent) {
-		auto* rule = dynamic_cast<antlr4::ParserRuleContext*>(node);
-		if (!rule) break;
-		if (PushedByContext.count(rule) != 0) break;
-		if (dynamic_cast<SysMLv2Parser::Terminate_nodeContext*>(rule)) {
-			SkippedContexts.insert(ctx);
-			return;
-		}
+	if (ctx && isPrefixOfTerminate(ctx)) {
+		SkippedContexts.insert(ctx);
+		return;
 	}
 	handleUsageEnter<SysMLv2::Entities::MetadataUsage>(ParentStack, &PushedByContext, ctx);
 }
@@ -1173,7 +1213,18 @@ void SysMLv2ListenerImplementation::enterPayload_parameter(SysMLv2Parser::Payloa
 void SysMLv2ListenerImplementation::exitPayload_parameter(SysMLv2Parser::Payload_parameterContext*) {
 	handleUsageExit<SysMLv2::Entities::ReferenceUsage>(ParentStack, Elements);
 }
-DEFINE_USAGE_METHODS(Exhibit_state_usage, SysMLv2::Entities::ExhibitStateUsage)
+// The short form of a usage (`perform a;`, `require c;`, ...) names an existing feature instead of declaring one: the usage has a
+// ReferenceSubsetting to it, and the specializations written behind the name. The long form (`perform action a;`) has no reference.
+#define DEFINE_REFERENCING_USAGE_METHODS(Name, Type) \
+void SysMLv2ListenerImplementation::enter##Name(SysMLv2Parser::Name##Context* ctx) { \
+    handleUsageEnter<Type>(ParentStack, &PushedByContext, ctx); \
+} \
+void SysMLv2ListenerImplementation::exit##Name(SysMLv2Parser::Name##Context* ctx) { \
+    if (ctx) applyShortFormReference(ctx, ctx->owned_reference_subsetting(), ctx->feature_specialization_part()); \
+    handleUsageExit<Type>(ParentStack, Elements); \
+}
+
+DEFINE_REFERENCING_USAGE_METHODS(Exhibit_state_usage, SysMLv2::Entities::ExhibitStateUsage)
 // DefaultReferenceUsage = RefPrefix Usage and ReferenceUsage = ( EndUsagePrefix | RefPrefix ) 'ref' Usage: the direction of
 // the RefPrefix ('in x : T;', 'inout ref y;') belongs to the reference usage.
 void SysMLv2ListenerImplementation::enterDefault_reference_usage(SysMLv2Parser::Default_reference_usageContext* ctx) {
@@ -1198,11 +1249,22 @@ void SysMLv2ListenerImplementation::exitReference_usage(SysMLv2Parser::Reference
 	}
 	handleUsageExit<SysMLv2::Entities::ReferenceUsage>(ParentStack, Elements);
 }
-DEFINE_USAGE_METHODS(Variant_reference, SysMLv2::Entities::ReferenceUsage)
-DEFINE_USAGE_METHODS(Assert_constriant_usage, SysMLv2::Entities::AssertConstraintUsage)
-DEFINE_USAGE_METHODS(Satisfy_requirement_usage, SysMLv2::Entities::SatisfyRequirementUsage)
+// VariantReference : ReferenceUsage = OwnedReferenceSubsetting FeatureSpecialization* UsageBody
+void SysMLv2ListenerImplementation::enterVariant_reference(SysMLv2Parser::Variant_referenceContext* ctx) {
+	handleUsageEnter<SysMLv2::Entities::ReferenceUsage>(ParentStack, &PushedByContext, ctx);
+}
+void SysMLv2ListenerImplementation::exitVariant_reference(SysMLv2Parser::Variant_referenceContext* ctx) {
+	if (ctx) {
+		applyShortFormReference(ctx, ctx->owned_reference_subsetting(), nullptr);
+		if (const auto it = PushedByContext.find(ctx); it != PushedByContext.end())
+			applyFeatureSpecifications(ctx->feature_specialization(), std::dynamic_pointer_cast<KerML::Entities::Feature>(it->second.lock()));
+	}
+	handleUsageExit<SysMLv2::Entities::ReferenceUsage>(ParentStack, Elements);
+}
+DEFINE_REFERENCING_USAGE_METHODS(Assert_constriant_usage, SysMLv2::Entities::AssertConstraintUsage)
+DEFINE_REFERENCING_USAGE_METHODS(Satisfy_requirement_usage, SysMLv2::Entities::SatisfyRequirementUsage)
 DEFINE_USAGE_METHODS(Use_case_usage, SysMLv2::Entities::UseCaseUsage)
-DEFINE_USAGE_METHODS(Include_use_case_usage, SysMLv2::Entities::IncludeUseCaseUsage)
+DEFINE_REFERENCING_USAGE_METHODS(Include_use_case_usage, SysMLv2::Entities::IncludeUseCaseUsage)
 DEFINE_USAGE_METHODS(Flow_usage, SysMLv2::Entities::FlowUsage)
 DEFINE_USAGE_METHODS(Succession_flow_usage, SysMLv2::Entities::SuccessionFlowUsage)
 DEFINE_USAGE_METHODS(Message, SysMLv2::Entities::FlowUsage)
@@ -1225,8 +1287,8 @@ DEFINE_USAGE_METHODS(Message, SysMLv2::Entities::FlowUsage)
 DEFINE_USAGE_METHODS(Actor_usage, SysMLv2::Entities::PartUsage)
 DEFINE_USAGE_METHODS(Stakeholder_usage, SysMLv2::Entities::PartUsage)
 DEFINE_USAGE_METHODS(Objective_requirement_usage, SysMLv2::Entities::RequirementUsage)
-DEFINE_USAGE_METHODS(Requirement_constraint_usage, SysMLv2::Entities::ConstraintUsage)
-DEFINE_USAGE_METHODS(Framed_concern_usage, SysMLv2::Entities::ConcernUsage)
+DEFINE_REFERENCING_USAGE_METHODS(Requirement_constraint_usage, SysMLv2::Entities::ConstraintUsage)
+DEFINE_REFERENCING_USAGE_METHODS(Framed_concern_usage, SysMLv2::Entities::ConcernUsage)
 DEFINE_USAGE_METHODS(Empty_action_usage, SysMLv2::Entities::ActionUsage)
 // State_perform_action_uage is not in the review's explicit list of 15, but is the actual
 // rule matched by the review's own "entry action e;" repro (entry_action_member ->
@@ -1238,7 +1300,7 @@ DEFINE_USAGE_METHODS(State_send_action_usage, SysMLv2::Entities::SendActionUsage
 DEFINE_USAGE_METHODS(State_assignment_action_usage, SysMLv2::Entities::AssignmentActionUsage)
 DEFINE_USAGE_METHODS(Transition_usage, SysMLv2::Entities::TransitionUsage)
 DEFINE_USAGE_METHODS(Target_transition_usage, SysMLv2::Entities::TransitionUsage)
-DEFINE_USAGE_METHODS(View_rendering_usage, SysMLv2::Entities::RenderingUsage)
+DEFINE_REFERENCING_USAGE_METHODS(View_rendering_usage, SysMLv2::Entities::RenderingUsage)
 
 void SysMLv2ListenerImplementation::enterRedefinition_usage_element(SysMLv2Parser::Redefinition_usage_elementContext* ctx) {
 	std::shared_ptr<KerML::Entities::Feature> feature;
@@ -1259,9 +1321,6 @@ void SysMLv2ListenerImplementation::enterRedefinition_usage_element(SysMLv2Parse
 	} else {
 		// A usage without a kind keyword is a reference usage.
 		feature = std::make_shared<SysMLv2::Entities::ReferenceUsage>();
-	}
-	if (ctx && ctx->usage_prefix()) {
-		applyUsagePrefix(ctx->usage_prefix(), feature);
 	}
 	ParentStack.push(feature);
 	recordPush(ctx, feature);
@@ -1300,9 +1359,6 @@ void SysMLv2ListenerImplementation::enterIndividual_usage(SysMLv2Parser::Individ
 void SysMLv2ListenerImplementation::exitIndividual_usage(SysMLv2Parser::Individual_usageContext* ctx) {
 	if (!ParentStack.empty() && ctx) {
 		if (auto occUsage = std::dynamic_pointer_cast<SysMLv2::Entities::OccurrenceUsage>(ParentStack.top())) {
-			if (ctx->basic_usage_prefix() && ctx->basic_usage_prefix()->ref_prefix()) {
-				applyRefPrefix(ctx->basic_usage_prefix()->ref_prefix(), occUsage);
-			}
 			applyPortionKind(ctx->portion_kind(), occUsage);
 		}
 	}
@@ -1317,9 +1373,6 @@ void SysMLv2ListenerImplementation::enterPortion_usage(SysMLv2Parser::Portion_us
 void SysMLv2ListenerImplementation::exitPortion_usage(SysMLv2Parser::Portion_usageContext* ctx) {
 	if (!ParentStack.empty() && ctx) {
 		if (auto occUsage = std::dynamic_pointer_cast<SysMLv2::Entities::OccurrenceUsage>(ParentStack.top())) {
-			if (ctx->basic_usage_prefix() && ctx->basic_usage_prefix()->ref_prefix()) {
-				applyRefPrefix(ctx->basic_usage_prefix()->ref_prefix(), occUsage);
-			}
 			if (ctx->KEYWORD_INDIVIDUAL() != nullptr) {
 				occUsage->setIsIndividual(true);
 			}
@@ -1334,7 +1387,8 @@ void SysMLv2ListenerImplementation::enterEvent_occurrence_usage(SysMLv2Parser::E
 	ParentStack.push(u);
 	recordPush(ctx, u);
 }
-void SysMLv2ListenerImplementation::exitEvent_occurrence_usage(SysMLv2Parser::Event_occurrence_usageContext*) {
+void SysMLv2ListenerImplementation::exitEvent_occurrence_usage(SysMLv2Parser::Event_occurrence_usageContext* ctx) {
+	if (ctx) applyShortFormReference(ctx, ctx->owned_reference_subsetting(), ctx->feature_specialization_part());
 	handleUsageExit<SysMLv2::Entities::EventOccurrenceUsage>(ParentStack, Elements);
 }
 
@@ -1375,7 +1429,22 @@ void SysMLv2ListenerImplementation::exitConnecotr_end(SysMLv2Parser::Connecotr_e
 }
 
 void SysMLv2ListenerImplementation::enterPerform_action_usage_declaration(SysMLv2Parser::Perform_action_usage_declarationContext*) {}
-void SysMLv2ListenerImplementation::exitPerform_action_usage_declaration(SysMLv2Parser::Perform_action_usage_declarationContext*) {}
+// The declaration belongs to the usage that its parent rule pushed (a transition effect pushes none: it is not the transition's).
+void SysMLv2ListenerImplementation::exitPerform_action_usage_declaration(SysMLv2Parser::Perform_action_usage_declarationContext* ctx) {
+	if (!ctx) return;
+	applyShortFormReference(dynamic_cast<antlr4::ParserRuleContext*>(ctx->parent), ctx->owned_reference_subsetting(), ctx->feature_specialization_part());
+}
+
+void SysMLv2ListenerImplementation::applyShortFormReference(antlr4::ParserRuleContext* usageContext,
+	SysMLv2Parser::Owned_reference_subsettingContext* reference, SysMLv2Parser::Feature_specialization_partContext* specialization) {
+	if (!reference || !reference->general_type()) return;
+	const auto it = PushedByContext.find(usageContext);
+	if (it == PushedByContext.end()) return;
+	const auto feature = std::dynamic_pointer_cast<KerML::Entities::Feature>(it->second.lock());
+	if (!feature) return;
+	addReferenceSubsetting(feature, reference->general_type()->getText(), reference);
+	applyFeatureSpecializationPart(specialization, feature);
+}
 
 void SysMLv2ListenerImplementation::enterBinding_connector_as_usage(SysMLv2Parser::Binding_connector_as_usageContext* ctx) {
 	auto bc = std::make_shared<SysMLv2::Entities::BindingConnectorAsUsage>();
@@ -1900,25 +1969,35 @@ void SysMLv2ListenerImplementation::exitNamespace(SysMLv2Parser::NamespaceContex
 	}
 }
 
+// The membership_import of an import declaration, also the one of a filter package; null after a syntax error.
+static SysMLv2Parser::Membership_importContext* membershipImportOf(SysMLv2Parser::Namespace_importContext* ctx) {
+	if (!ctx || !ctx->import_declaration()) return nullptr;
+	if (auto* membershipImport = ctx->import_declaration()->membership_import()) return membershipImport;
+	const auto filterPackage = ctx->import_declaration()->filter_package();
+	return filterPackage ? filterPackage->membership_import() : nullptr;
+}
+
+// One import element per import: `import A::B;` is a MembershipImport (of the membership of B), `import A::*;` and `import A::**;` are
+// NamespaceImports. The class is decided on enter (the tree is complete), so that what the body of the import attaches to the element on the
+// stack stays on the import.
 void SysMLv2ListenerImplementation::enterNamespace_import(SysMLv2Parser::Namespace_importContext* ctx) {
-	auto ni = std::make_shared<KerML::Entities::NamespaceImport>();
-	ParentStack.push(ni);
-	recordPush(ctx, ni);
+	auto* membershipImport = membershipImportOf(ctx);
+	std::shared_ptr<KerML::Entities::Import> import;
+	if (membershipImport && membershipImport->qualified_name() && !membershipImport->SYMBOL_STAR() && !membershipImport->SYMBOL_DOUBLE_STAR())
+		import = std::make_shared<KerML::Entities::MembershipImport>();
+	else
+		import = std::make_shared<KerML::Entities::NamespaceImport>();
+	ParentStack.push(import);
+	recordPush(ctx, import);
 }
 void SysMLv2ListenerImplementation::exitNamespace_import(SysMLv2Parser::Namespace_importContext* ctx) {
 	if (ParentStack.empty()) return;
-	auto ni = std::dynamic_pointer_cast<KerML::Entities::NamespaceImport>(ParentStack.top());
-	if (!ni) return;
+	const auto import = std::dynamic_pointer_cast<KerML::Entities::Import>(ParentStack.top());
+	if (!import) return;
 	ParentStack.pop();
 
-	// One import element per import: `import A::B;` is a MembershipImport (of the membership of B), `import A::*;` and `import A::**;` are
-	// NamespaceImports. The element pushed by enterNamespace_import is the NamespaceImport; a membership import replaces it.
-	std::shared_ptr<KerML::Entities::Import> import = ni;
 	if (ctx && ctx->import_declaration()) {
-		auto* membershipImport = ctx->import_declaration()->membership_import();
-		if (!membershipImport && ctx->import_declaration()->filter_package()) {
-			membershipImport = ctx->import_declaration()->filter_package()->membership_import();
-		}
+		auto* membershipImport = membershipImportOf(ctx);
 		std::string importedNsName = ctx->import_declaration()->getText();
 		bool star = false;
 		bool recursive = false;
@@ -1929,18 +2008,16 @@ void SysMLv2ListenerImplementation::exitNamespace_import(SysMLv2Parser::Namespac
 		}
 		const bool isAll = ctx->KEYWORD_ALL() != nullptr;
 		std::shared_ptr<KerML::Entities::Membership> importedMembership;
-		if (membershipImport && membershipImport->qualified_name() && !star && !recursive) {
-			auto memberImport = std::make_shared<KerML::Entities::MembershipImport>();
+		if (const auto memberImport = std::dynamic_pointer_cast<KerML::Entities::MembershipImport>(import)) {
+			// A placeholder until the reference is resolved (see recordImport).
 			importedMembership = std::make_shared<KerML::Entities::Membership>();
 			importedMembership->setMemberName(importedNsName);
 			memberImport->setImportedMembership(importedMembership);
-			import = memberImport;
-			recordPush(ctx, import);
 		}
-		else {
+		else if (const auto namespaceImport = std::dynamic_pointer_cast<KerML::Entities::NamespaceImport>(import)) {
 			// The model keeps the imported namespace by name until the reference is resolved (see recordImport).
 			auto importedNs = std::make_shared<KerML::Entities::Namespace>(importedNsName, true);
-			ni->setImportedNamespace(importedNs);
+			namespaceImport->setImportedNamespace(importedNs);
 		}
 		import->setIsImportAll(isAll);
 		import->setIsRecursive(recursive);
@@ -2699,6 +2776,41 @@ void SysMLv2ListenerImplementation::addReferenceSubsetting(const std::shared_ptr
 		});
 }
 
+// The last segment of a qualified name or a feature chain, without quotes.
+static std::string lastNameSegment(const std::string& written) {
+	std::size_t start = 0;
+	bool quoted = false;
+	for (std::size_t i = 0; i < written.size(); ++i) {
+		if (quoted && written[i] == '\\') ++i;
+		else if (written[i] == '\'') quoted = !quoted;
+		else if (!quoted && (written[i] == ':' || written[i] == '.')) start = i + 1;
+	}
+	return KerML::Names::unescapeName(written.substr(start));
+}
+
+// True if @p name is a name of @p element itself. A feature without a declared name is known by the name of the feature it redefines
+// (its effective name), a usage also by the name of the feature it references (namingFeature of SysML). The referenced feature may not
+// be resolved yet: its placeholder holds the written reference. (@p depth ends a circle of references.)
+static bool isNameOf(const std::string& name, const std::shared_ptr<KerML::Entities::Element>& element, int depth = 8) {
+	if (element->declaredName() == name || element->declaredShortName() == name || element->effectiveName() == name) return true;
+	if (depth == 0 || element->declaredName().has_value() || element->declaredShortName().has_value()) return false;
+	const auto feature = std::dynamic_pointer_cast<KerML::Entities::Feature>(element);
+	if (!feature) return false;
+	const auto subsetting = feature->ownedReferenceSubsetting();
+	if (!subsetting || !*subsetting) return false;
+	auto referenced = (*subsetting)->referencedFeature();
+	if (!referenced) return false;
+	if (const auto unresolved = std::dynamic_pointer_cast<SysMLv2::Files::UnresolvedFeature>(referenced))
+		return lastNameSegment(unresolved->reference) == name;
+	if (!referenced->chainingFeature().empty()) referenced = referenced->chainingFeature().back();
+	return isNameOf(name, referenced, depth - 1);
+}
+
+// True if the last segment of the qualified name @p written is a name of @p element itself; false if it names an alias of it.
+static bool namesElement(const std::string& written, const std::shared_ptr<KerML::Entities::Element>& element) {
+	return isNameOf(lastNameSegment(written), element);
+}
+
 // `import` declarations: `import A::B;` imports the membership of B, `import A::*;` the visible members of A and `import A::**;`
 // additionally those of all (visible) owned namespaces, recursively. `import all` ignores the declared visibility of the members.
 // A filter package `import A::*[expr]` is imported like `import A::*` (the filter is not evaluated).
@@ -2723,7 +2835,14 @@ void SysMLv2ListenerImplementation::recordImport(const std::shared_ptr<KerML::En
 	Recorder.record(newPlaceholder<KerML::Entities::Element>(ReferenceKind::Element, target), target, kind, ReferenceRole::Import,
 		record->owner, false, nullptr, importCtx, [record, importedMembership](const ElementPtr& element) {
 			record->resolvedTarget = element;
-			if (importedMembership) importedMembership->setMemberElement(element);
+			if (importedMembership) {
+				importedMembership->setMemberElement(element);
+				// The imported membership is the one through which the element is a member of its namespace. The callback only gets the element:
+				// for the name of an alias the placeholder stays here, and the Workspace sets the membership of the alias.
+				const auto memberImport = std::dynamic_pointer_cast<KerML::Entities::MembershipImport>(record->element);
+				const auto owning = element->owningMembership();
+				if (memberImport && owning && namesElement(record->target, element)) memberImport->setImportedMembership(owning);
+			}
 			if (auto namespaceImport = std::dynamic_pointer_cast<KerML::Entities::NamespaceImport>(record->element)) {
 				if (auto ns = std::dynamic_pointer_cast<KerML::Entities::Namespace>(element)) namespaceImport->setImportedNamespace(ns);
 			}

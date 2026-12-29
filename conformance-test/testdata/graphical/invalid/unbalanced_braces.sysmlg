@@ -1,0 +1,3 @@
+// The closing brace of the diagram is missing.
+diagram general-view {
+    part-def n1 { «part def» Vehicle }

@@ -1,0 +1,12 @@
+// rows: construct:qualified-end-name, edge:subsetting, edge:definition, edge:binary-dependency
+// follows: names are written as declared (quotes included); words that are keywords of the format are names like any other
+diagram general-view {
+    part-def n1 { «part def» 'My Part' }
+    part-def n2 { «part def» definition }
+    part-def n3 { «part def» layout :> 'My Part' }
+    part 'n4' { «part» 'subsetting' : definition }
+    part n5 { «part» element }
+    subsetting e1 (n5 -> n4)
+    definition e2 (n5 -> 'n3')
+    binary-dependency e3 (n1 -> n2) { 'a b' }
+}

@@ -1,0 +1,9 @@
+// expect: 8 construct:unnamed-namespace-reference
+// reason: a member of an unnamed package has no qualified name
+diagram general-view {
+    package-with-name-in-tab p1 {
+        general-view { part-def n1 { «part def» A } }
+    }
+    part n2 { «part» a }
+    definition e1 (n2 -> n1)
+}

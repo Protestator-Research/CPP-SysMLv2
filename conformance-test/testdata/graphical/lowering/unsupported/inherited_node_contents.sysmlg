@@ -1,0 +1,11 @@
+// expect: 8 construct:inherited-node-contents
+// expect: 9 construct:inherited-node-contents
+// expect: 10 construct:inherited-node-contents
+// reason: the contents of an inherited node would be lost
+diagram general-view {
+    package-with-name-inside z { Z }
+    part-def n0 { «part def» A }
+    part n1 { «part» ^p : A attributes-compartment { a; } }
+    part n2 { «part» ^q : A general-compartment { part n3 { «part» r } } }
+    part n4 { «part» ^s : A «alias» Z::t }
+}

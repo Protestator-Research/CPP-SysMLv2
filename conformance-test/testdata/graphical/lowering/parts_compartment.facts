@@ -1,0 +1,36 @@
+// rows: compartment:parts-compartment, construct:derived-entry
+// follows: Table 9, row 'Parts Compartment'; entries with a full usage prefix
+PartDefinition Holder
+PartDefinition T
+PartUsage Holder::_
+PartUsage Holder::part1
+PartUsage Holder::part2
+PartUsage Holder::part3
+PartUsage Holder::part4
+PartUsage Holder::part5
+PartUsage Holder::part6
+abstract Holder::part2
+abstract Holder::part4
+composite Holder::_
+composite Holder::part1
+composite Holder::part3
+composite Holder::part5
+composite Holder::part6
+constant Holder::part2
+derived Holder::part2
+derived Holder::part3
+derived Holder::part4
+direction Holder::part2 in
+direction Holder::part4 in
+individual Holder::part5
+nonunique Holder::part1
+ordered Holder::part1
+referential Holder::part2
+referential Holder::part4
+typing Holder::_ -> T
+typing Holder::part1 -> T
+typing Holder::part2 -> T
+typing Holder::part3 -> T
+typing Holder::part4 -> T
+typing Holder::part5 -> T
+typing Holder::part6 -> T

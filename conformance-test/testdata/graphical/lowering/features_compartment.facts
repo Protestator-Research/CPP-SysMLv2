@@ -1,0 +1,23 @@
+// rows: compartment:features-compartment, construct:features-end-reference
+// follows: graphical BNF features-compartment (no table row)
+PartDefinition Holder
+PartDefinition T
+ReferenceUsage Holder::a
+ReferenceUsage Holder::b
+ReferenceUsage Holder::c
+ReferenceUsage Holder::d
+ReferenceUsage Holder::z
+ReferenceUsage Holder::z::y
+derived Holder::d
+direction Holder::c in
+end Holder::z
+referential Holder::a
+referential Holder::b
+referential Holder::c
+referential Holder::d
+referential Holder::z
+referential Holder::z::y
+typing Holder::a -> T
+typing Holder::b -> T
+typing Holder::c -> T
+typing Holder::z -> T

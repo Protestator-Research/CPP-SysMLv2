@@ -1,0 +1,14 @@
+// expect: 8 construct:imported-package-contents
+// reason: the contents of an imported package are declared elsewhere
+diagram general-view {
+    package-with-name-inside p { P }
+    package-with-name-in-tab p2 {
+        Q
+        general-view {
+            imported-package-with-name-in-tab i1 {
+                P
+                general-view { part-def n1 { «part def» A } }
+            }
+        }
+    }
+}

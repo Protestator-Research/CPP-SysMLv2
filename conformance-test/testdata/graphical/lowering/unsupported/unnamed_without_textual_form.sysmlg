@@ -1,0 +1,17 @@
+// expect: 9 construct:unnamed-without-textual-form
+// expect: 10 construct:unnamed-without-textual-form
+// expect: 11 construct:unnamed-without-textual-form
+// expect: 12 construct:unnamed-without-textual-form
+// expect: 15 construct:unnamed-without-textual-form
+// reason: the textual parser rejects the form without a name
+diagram general-view {
+    part-def n0 { «part def» B }
+    part n1 { «part» }
+    part-def n2 { «part def» }
+    part-def n3 { «part def» :> B }
+    attribute n4 { «attribute» }
+    part-def n5 {
+        «part def» C
+        attributes-compartment { = 3; }
+    }
+}

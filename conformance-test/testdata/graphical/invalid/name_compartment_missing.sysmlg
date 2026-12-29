@@ -1,0 +1,4 @@
+// A node without its name compartment.
+diagram general-view {
+    part-def n1 { }
+}

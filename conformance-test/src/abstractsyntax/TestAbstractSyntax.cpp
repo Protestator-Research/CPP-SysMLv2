@@ -21,9 +21,12 @@
 #include <fstream>
 #include <iostream>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
+#include <kerml/KerML.h>
+#include <sysml/SysML.h>
 #include <sysmlv2/Workspace.h>
 
 #include "../support/ModelDiff.h"
@@ -234,3 +237,106 @@ TEST(XmiOracle, ReaderHandlesTheStructureOfAnXmiFile) {
 }
 
 }  // namespace
+
+namespace {
+
+namespace K = KerML::Entities;
+namespace S = SysMLv2::Entities;
+
+struct ElementFlags {
+    std::string metaclass;
+    bool fromKerML = false;
+    std::map<std::string, std::string> flags;
+};
+
+// The flags of an element, read through the most derived class where a subclass hides the accessor of its base class.
+std::map<std::string, std::string> flagsOf(const std::shared_ptr<K::Element>& element) {
+    std::map<std::string, std::string> flags;
+    const auto text = [](bool value) { return std::string(value ? "true" : "false"); };
+    if (auto type = std::dynamic_pointer_cast<K::Type>(element)) flags["isAbstract"] = text(type->isAbstract());
+    if (auto enumeration = std::dynamic_pointer_cast<S::EnumerationDefinition>(element)) flags["isVariation"] = text(enumeration->isVariation());
+    else if (auto definition = std::dynamic_pointer_cast<S::Definition>(element)) flags["isVariation"] = text(definition->isVariation());
+    else if (auto usage = std::dynamic_pointer_cast<S::Usage>(element)) flags["isVariation"] = text(usage->isVariation());
+    if (auto feature = std::dynamic_pointer_cast<K::Feature>(element)) {
+        flags["isComposite"] = text(feature->isComposite());
+        flags["isDerived"] = text(feature->isDerived());
+        flags["isEnd"] = text(feature->isEnd());
+        flags["isPortion"] = text(feature->isPortion());
+        flags["isConstant"] = text(feature->isConstant());
+        const auto direction = feature->direction();
+        flags["direction"] = !direction ? "none" : *direction == K::IN ? "in" : *direction == K::OUT ? "out" : "inout";
+    }
+    if (auto usage = std::dynamic_pointer_cast<S::OccurrenceUsage>(element)) flags["isIndividual"] = text(usage->isIndividual());
+    else if (auto definition = std::dynamic_pointer_cast<S::OccurrenceDefinition>(element)) flags["isIndividual"] = text(definition->isIndividual());
+    return flags;
+}
+
+// The flags of the named elements of a workspace by qualified name. Unnamed elements and names that are not unique cannot be paired.
+std::map<std::string, ElementFlags> flagsByName(const Workspace& workspace) {
+    std::map<std::string, ElementFlags> result;
+    std::set<std::string> ambiguous;
+    for (size_t source = 0; source < workspace.sourceCount(); ++source) {
+        const bool fromKerML = std::filesystem::path(workspace.sourceName(source)).extension().string().rfind(".kerml", 0) == 0;
+        for (const auto& element : workspace.elements(source)) {
+            const auto isPlainRelationship = [](const std::shared_ptr<K::Element>& e) {
+                return std::dynamic_pointer_cast<K::Relationship>(e) != nullptr && std::dynamic_pointer_cast<K::Namespace>(e) == nullptr;
+            };
+            if (!element || isPlainRelationship(element)) continue;
+            std::string name;
+            bool named = true;
+            // (the root namespace of a source has no owner and does not contribute to the name)
+            for (auto current = element; named && current && current->owner(); current = current->owner()) {
+                if (isPlainRelationship(current)) continue;
+                const auto part = current->effectiveName().has_value() ? current->effectiveName() : current->declaredShortName();
+                named = part.has_value() && !part->empty();
+                if (named) name = name.empty() ? *part : *part + "::" + name;
+            }
+            if (!named || name.empty()) continue;
+            if (!result.emplace(name, ElementFlags{element->getType(), fromKerML, flagsOf(element)}).second) ambiguous.insert(name);
+        }
+    }
+    for (const auto& name : ambiguous) result.erase(name);
+    return result;
+}
+
+}
+
+// The flags that the prefixes and the implicit rules of the textual notation set, compared with those in the XMI of the pilot implementation.
+TEST(LibraryFlags, AreThoseOfTheXmiOfThePilotImplementation) {
+    const auto text = flagsByName(model().workspace);
+    Workspace xmiWorkspace;
+    xmiWorkspace.loadLibrary(SYSML_LIBRARY_XMI_DIR);
+    xmiWorkspace.resolve();
+    const auto xmi = flagsByName(xmiWorkspace);
+
+    std::map<std::string, std::vector<std::string>> differences;
+    size_t paired = 0;
+    for (const auto& [name, element] : text) {
+        const auto other = xmi.find(name);
+        if (other == xmi.end()) continue;
+        ++paired;
+        for (const auto& [flag, value] : element.flags) {
+            const auto expected = other->second.flags.find(flag);
+            if (expected == other->second.flags.end() || expected->second == value) continue;
+            // The listener of the KerML notation does not add the implicit direction of parameters.
+            const std::string key = flag == "direction" && element.fromKerML ? "direction (.kerml)" : flag;
+            differences[key].push_back(name + " [" + element.metaclass + "] text=" + value + " xmi=" + expected->second);
+        }
+    }
+    EXPECT_GT(paired, 9000u);
+
+    // Known remainders: end usages that may vary in time are constant (SysML 8.2.2.6.2 Note 2), which needs resolved types; the KerML
+    // listener does not set the direction of `return` parameters.
+    const std::map<std::string, size_t> remainders = {{"isConstant", 20}, {"direction (.kerml)", 36}};
+    for (const char* flag : {"isAbstract", "isVariation", "isComposite", "isDerived", "isEnd", "isPortion", "isConstant", "direction",
+                             "direction (.kerml)", "isIndividual"}) {
+        const auto& found = differences[flag];
+        const auto remainder = remainders.find(flag);
+        const size_t expected = remainder == remainders.end() ? 0 : remainder->second;
+        if (found.size() == expected) continue;
+        std::string message = std::string(flag) + ": " + std::to_string(found.size()) + " difference(s), expected " + std::to_string(expected);
+        if (expected != 0) message += " (update the pinned number)";
+        for (size_t index = 0; index < found.size() && index < 15; ++index) message += "\n  " + found[index];
+        ADD_FAILURE() << message;
+    }
+}

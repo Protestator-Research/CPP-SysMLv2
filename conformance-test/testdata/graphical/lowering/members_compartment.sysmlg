@@ -1,0 +1,21 @@
+// rows: compartment:members-compartment
+// follows: Table 3, row 'Package with members compartment'
+diagram general-view {
+    package-with-name-in-tab p1 {
+        Package1
+        members-compartment {
+            part def PartDef1;
+            part def PartDef2;
+            part part1 : PartDef1;
+            part part2 : PartDef2;
+        }
+    }
+    part-def n1 {
+        «part def» Holder
+        members-compartment {
+            part def Inner;
+            doc /* Members of a definition. */
+            attribute x;
+        }
+    }
+}

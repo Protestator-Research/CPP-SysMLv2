@@ -1,0 +1,14 @@
+// rows: node:comment-without-keyword, node:comment-with-keyword, annotation:comment, construct:unnamed-with-textual-form
+// follows: Table 2, rows 'Comment' (both)
+diagram general-view {
+    comment-without-keyword c1 { /* This is a comment. */ }
+    comment-with-keyword c2 { «comment» Comment1 /* This is a comment. */ }
+    comment-with-keyword c3 { «comment» locale "en_US" /* US English. */ }
+    package-with-name-in-tab p1 {
+        P
+        general-view {
+            comment-with-keyword c4 { «comment» Comment2 locale "en_US" /* About the package. */ }
+            comment-without-keyword c5 { /* Also about the package. */ }
+        }
+    }
+}

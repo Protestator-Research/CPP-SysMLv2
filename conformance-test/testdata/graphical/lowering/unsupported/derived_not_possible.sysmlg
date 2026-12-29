@@ -1,0 +1,16 @@
+// expect: 9 construct:derived-not-possible
+// expect: 10 construct:derived-not-possible
+// expect: 14 construct:derived-not-possible
+// reason: only usages can be derived
+diagram general-view {
+    part-def n0 { «part def» A }
+    package-with-name-in-tab p1 {
+        P
+        packages-compartment { / Q; }
+        members-compartment { / part def X; }
+    }
+    part-def n1 {
+        «part def» B
+        relationships-compartment { / specializes A; }
+    }
+}

@@ -1,0 +1,5 @@
+// rows: node:textual-representation-node, annotation:textual-representation, edge:annotation-link
+// follows: Table 2, rows 'Textual Representation' and 'Annotation-Textual Representation'
+PartDefinition CalcDef1
+TextualRepresentation CalcDef1::_ about CalcDef1
+TextualRepresentation CalcDef1::square about CalcDef1

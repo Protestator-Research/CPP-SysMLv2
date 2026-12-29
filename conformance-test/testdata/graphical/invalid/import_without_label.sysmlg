@@ -1,0 +1,6 @@
+// An import edge without its `«import»` label.
+diagram general-view {
+    package-with-name-inside p1 { A }
+    package-with-name-inside p2 { B }
+    import i1 (p1 -> p2)
+}

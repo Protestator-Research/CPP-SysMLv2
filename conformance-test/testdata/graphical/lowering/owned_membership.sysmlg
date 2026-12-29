@@ -1,0 +1,17 @@
+// rows: edge:owned-membership, construct:ownership-overrides-nesting, construct:owned-usage-becomes-feature
+// follows: Table 3, row 'Membership (owned member)'; the edge wins over the nesting
+diagram general-view {
+    package-with-name-inside p0 { Package0 }
+    package-with-name-inside p1 { Package1 }
+    owned-membership e1 (p1 -> p0)
+    package-with-name-in-tab p2 {
+        Outer
+        general-view {
+            part-def n1 { «part def» Moved }
+        }
+    }
+    owned-membership e2 (n1 -> p0)
+    part-def n2 { «part def» Holder }
+    part n3 { «part» wheel : Holder }
+    owned-membership e3 (n3 -> n2)
+}

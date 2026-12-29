@@ -1,0 +1,12 @@
+// rows: edge:binary-dependency
+// follows: Table 1, row 'Dependency'; without a name the textual parser needs `from` to be left out
+Package Package1
+Package Package2
+Package Package3
+PartDefinition Package3::X
+PartDefinition Package3::Y
+dependency Package3::uses: Package3::X -> Package3::Y
+dependency Use: Package1 -> Package2
+dependency _: Package2 -> Package1
+dependency _: Package3::X -> Package1
+short Use u

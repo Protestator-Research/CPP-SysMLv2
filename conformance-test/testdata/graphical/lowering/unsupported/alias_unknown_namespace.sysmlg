@@ -1,0 +1,5 @@
+// expect: 4 construct:alias-unknown-namespace
+// reason: no node declares the namespace Nowhere
+diagram general-view {
+    part-def n1 { «part def» A «alias» Nowhere::B }
+}

@@ -1,0 +1,13 @@
+// expect: 12 construct:shadowed-qualified-name
+// reason: inside Q the name P::A means Q::P::A, and there is no $:: to name the outer one
+diagram general-view {
+    package-with-name-in-tab p1 { P general-view { part-def n1 { «part def» A } } }
+    package-with-name-in-tab p2 {
+        Q
+        general-view {
+            package-with-name-in-tab p3 { P general-view { part-def n2 { «part def» A } } }
+            part n3 { «part» a }
+        }
+    }
+    definition e1 (n3 -> n1)
+}

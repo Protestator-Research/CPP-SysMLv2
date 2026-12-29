@@ -1,0 +1,21 @@
+// rows: compartment:items-compartment
+// follows: Table 8, row 'Items Compartment'
+diagram general-view {
+    item-def d1 { «item def» T }
+    item-def d2 {
+        «item def» Base
+        items-compartment { item3; item5; item8 : T; }
+    }
+    item-def d3 {
+        «item def» Holder :> Base
+        items-compartment {
+            ^ item2 : T;
+            item1 : T [1..*] ordered nonunique;
+            item3R : T redefines item3;
+            :>> item5;
+            item8R = item8;
+            ref item9 : T;
+            item10;
+        }
+    }
+}

@@ -1,0 +1,12 @@
+// rows: compartment:documentation-compartment, annotation:documentation
+// follows: Table 2, row 'Documentation Compartment'
+diagram general-view {
+    part-def n1 {
+        «part def» PartDef1
+        documentation-compartment { /* This is a documentation compartment. */ }
+    }
+    package-with-name-in-tab p1 {
+        P
+        documentation-compartment { Document1 /* Named documentation. */ }
+    }
+}

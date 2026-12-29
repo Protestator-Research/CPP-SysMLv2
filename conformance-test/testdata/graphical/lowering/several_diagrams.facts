@@ -1,0 +1,5 @@
+// rows: construct:several-diagrams, edge:subclassification
+// follows: all diagrams of a file are one text; an edge may relate nodes of two diagrams
+PartDefinition A
+PartDefinition B
+subclassification B -> A

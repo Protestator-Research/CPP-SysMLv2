@@ -1,0 +1,11 @@
+// expect: 8 construct:alias-of-unnamed
+// reason: there is no name the alias could stand for
+diagram general-view {
+    part-def n0 { «part def» A }
+    package-with-name-in-tab p {
+        P
+        general-view {
+            part n1 { «part» : A «alias» x }
+        }
+    }
+}

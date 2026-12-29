@@ -1,0 +1,13 @@
+// rows: compartment:enums-compartment
+// follows: Table 6, row 'Enums Compartment' (first form)
+EnumerationDefinition EnumerationDef1
+EnumerationUsage EnumerationDef1::enum1
+EnumerationUsage EnumerationDef1::enum2
+EnumerationUsage EnumerationDef1::enum3
+abstract EnumerationDef1
+referential EnumerationDef1::enum1
+referential EnumerationDef1::enum2
+referential EnumerationDef1::enum3
+variant of EnumerationDef1
+variant of EnumerationDef1
+variant of EnumerationDef1

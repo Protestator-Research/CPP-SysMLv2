@@ -1,0 +1,11 @@
+// rows: node:part-ref, node:item-ref, construct:ref-already-written
+// follows: Tables 8 and 9, usage rows; a referential usage nested in a definition stays referential
+ItemDefinition I
+ItemUsage Holder::load
+PartDefinition Holder
+PartDefinition P
+PartUsage Holder::wheel
+referential Holder::load
+referential Holder::wheel
+typing Holder::load -> I
+typing Holder::wheel -> P

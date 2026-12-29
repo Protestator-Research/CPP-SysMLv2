@@ -1,0 +1,40 @@
+// Dependencies (binary and n-ary) and every annotation node with its links.
+diagram general-view {
+    part-def a { «part def» Client }
+    part-def b { «part def» Supplier }
+    part-def c { «part def» OtherClient }
+
+    binary-dependency d1 (a -> b)
+    binary-dependency d2 (c -> b) { uses }
+    binary-dependency d3 (c -> a) { <u1> qualifiedUse }
+    binary-dependency d4 (b -> a) { Dependencies::uses }
+
+    n-ary-association-dot dot1 layout (10, -20, 8, 8) { sharedUse }
+    n-ary-dependency-client-link l1 (a -> dot1)
+    n-ary-dependency-client-link l2 (c -> dot1)
+    n-ary-dependency-supplier-link l3 (dot1 -> b)
+
+    comment-without-keyword c1 { /* A comment without keyword. */ }
+    comment-with-keyword c2 {
+        «comment» remark locale "en_US"
+        /* A comment with keyword, name and locale. */
+    }
+    comment-with-keyword c3 {
+        «comment»
+        /* A comment without a name. */
+    }
+    documentation-node c4 {
+        «doc» clientDoc locale "de_DE"
+        /* Documentation of the client. */
+    }
+    textual-representation-node c5 {
+        «rep» ocl
+        language "ocl"
+        /* self.mass > 0 */
+    }
+
+    annotation-link k1 (c1 -> a)
+    annotation-link k2 (c2 -> a) { note }
+    annotation-link k3 (c4 -> b)
+    annotation-link k4 (c5 -> c)
+}

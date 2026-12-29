@@ -1,0 +1,4 @@
+// `block-def` is not a symbol of the graphical notation.
+diagram general-view {
+    block-def n1 { «part def» Vehicle }
+}

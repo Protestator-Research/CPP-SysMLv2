@@ -1,0 +1,23 @@
+// rows: construct:alias-unqualified, construct:qualified-end-name, compartment:attributes-compartment, compartment:parts-compartment, compartment:general-compartment, compartment:documentation-compartment, edge:binary-dependency, edge:annotation-link
+// follows: members of every kind are ordered by the source position of the construct that produces them; several aliases are written in the written order
+diagram general-view {
+    package-with-name-in-tab p {
+        P
+        general-view {
+            comment-without-keyword c1 { /* First. */ }
+            part-def n1 {
+                «part def» A
+                attributes-compartment { x; }
+                general-compartment {
+                    part n2 { «part» b : A }
+                    documentation-node d1 { «doc» /* About b. */ }
+                }
+                parts-compartment { c; }
+            }
+            binary-dependency e1 (n1 -> n2)
+            annotation-link l1 (d1 -> n2)
+            part-def n3 { «part def» Z «alias» Y, X }
+        }
+        documentation-compartment { /* About P. */ }
+    }
+}

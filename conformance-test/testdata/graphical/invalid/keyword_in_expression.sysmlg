@@ -1,0 +1,9 @@
+// `annotation-link` without spaces is the hyphenated keyword, not the difference of `annotation` and `link`.
+diagram general-view {
+    part-def n1 {
+        «part def» Vehicle
+        attributes-compartment {
+            difference : Real = annotation-link;
+        }
+    }
+}

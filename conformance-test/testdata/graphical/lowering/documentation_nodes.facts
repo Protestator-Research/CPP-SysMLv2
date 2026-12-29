@@ -1,0 +1,11 @@
+// rows: node:documentation-node, annotation:documentation, edge:annotation-link
+// follows: Table 2, rows 'Documentation' and 'Annotation-Documentation'
+AttributeUsage part1::a
+Documentation Part1::_ about Part1
+Documentation part1::Document1 about part1
+Documentation part1::_ about part1
+PartDefinition Part1
+PartUsage part1
+referential part1
+referential part1::a
+typing part1 -> Part1

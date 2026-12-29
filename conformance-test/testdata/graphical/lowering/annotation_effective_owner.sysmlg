@@ -1,0 +1,12 @@
+// rows: construct:annotation-effective-owner, construct:qualified-end-name, node:documentation-node, edge:annotation-link, edge:binary-dependency
+// follows: a documentation node nested in P documents a, so its qualified name is a::D, not P::D
+diagram general-view {
+    part n1 { «part» a }
+    package-with-name-in-tab p {
+        P
+        general-view { documentation-node d1 { «doc» D /* About a. */ } }
+    }
+    annotation-link l1 (d1 -> n1)
+    part n2 { «part» b }
+    binary-dependency e1 (n2 -> d1)
+}

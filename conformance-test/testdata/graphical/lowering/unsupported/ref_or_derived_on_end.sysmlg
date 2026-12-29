@@ -1,0 +1,11 @@
+// expect: 8 construct:ref-or-derived-on-end
+// expect: 10 construct:ref-or-derived-on-end
+// reason: an end prefix takes neither ref nor derived
+diagram general-view {
+    part-def n0 { «part def» P }
+    part-def n1 {
+        «part def» V
+        parts-compartment { / end a x : P; }
+    }
+    part-ref n2 { «end part» y : P }
+}

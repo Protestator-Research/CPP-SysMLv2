@@ -1,0 +1,15 @@
+// rows: construct:annotation-on-relationship, edge:annotation-link, edge:binary-dependency, edge:import
+// follows: textual notation 7.3.2 (dependency body) and 7.5.3 (import body)
+diagram general-view {
+    package-with-name-inside p1 { Package1 }
+    package-with-name-inside p2 { Package2 }
+    binary-dependency d1 (p1 -> p2) { dep }
+    binary-dependency d2 (p2 -> p1)
+    import i1 (p1 -> p2) { «import» }
+    documentation-node n1 { «doc» /* About the dependency. */ }
+    comment-with-keyword n2 { «comment» Note /* About the other dependency. */ }
+    comment-without-keyword n3 { /* About the import. */ }
+    annotation-link l1 (n1 -> d1)
+    annotation-link l2 (n2 -> d2)
+    annotation-link l3 (n3 -> i1)
+}

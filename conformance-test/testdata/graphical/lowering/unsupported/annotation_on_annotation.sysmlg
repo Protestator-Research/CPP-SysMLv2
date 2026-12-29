@@ -1,0 +1,7 @@
+// expect: 6 construct:annotation-on-annotation
+// reason: an annotation has no body
+diagram general-view {
+    comment-with-keyword c1 { «comment» C /* c */ }
+    documentation-node n1 { «doc» /* d */ }
+    annotation-link l1 (n1 -> c1)
+}

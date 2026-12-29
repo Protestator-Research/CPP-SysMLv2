@@ -36,7 +36,8 @@ namespace KerML::Entities {
 namespace SysMLv2::Files {
 
     /// The language of a source. Auto picks KerML for names ending in ".kerml", the XMI serialization for names ending in ".kermlx",
-    /// ".sysmlx" or ".xmi", and SysML v2 for everything else.
+    /// ".sysmlx" or ".xmi", a diagram (SysMLGraphical) for names ending in ".sysmlg", and SysML v2 for everything else. A language that is given
+    /// explicitly wins over the name.
     enum class SourceLanguage {
         Auto,
         KerML,
@@ -44,8 +45,23 @@ namespace SysMLv2::Files {
         /// The XMI serialization of the pilot implementation (see XmiReader). The ids of its elements are indexed by the workspace, so
         /// that references between XMI sources (hrefs such as "Base.kermlx#<id>") are resolved by resolve(); references that are
         /// resolved in the file are not resolved again by name.
-        Xmi
+        Xmi,
+        /// A diagram in the graphical notation of SysML v2, written as text (".sysmlg"). It is validated and translated into SysML v2 text
+        /// (loweredText()), which is read like any SysML source, so that its elements are those of that text and resolve together with the other
+        /// sources. Every position that the workspace reports for the source (errors(), unresolvedReferences(), unresolvedAsWarnings()) is a
+        /// position in the diagram; -1 if it is not known. A diagram that cannot be read, validated or translated (syntax, structure, a construct
+        /// that is not supported yet, a limit) has no elements and no lowered text. Errors that the reading of the translated text finds are
+        /// reported like those of a SysML source: the lowered text is kept, and the source has what was read of it (for example all elements
+        /// for a value that does not fit, none for a text that is nested too deeply). The limits of a text (below) apply to the diagram and to the
+        /// translated text.
+        SysMLGraphical
     };
+
+    /// The limit of the SysML text that a diagram is translated into (names that edges refer to are written fully qualified, so that the text can grow
+    /// much faster than the diagram): at most GraphicalTextExpansion times the size of the diagram text in bytes, but GraphicalTextMinimum bytes
+    /// are always allowed. A diagram that needs more has one syntax error and no elements; the text is neither built completely nor parsed.
+    inline constexpr size_t GraphicalTextExpansion = 8;
+    inline constexpr size_t GraphicalTextMinimum = size_t(4) << 20;
 
     /// Thrown by addText(), addFile(), addTexts(), replaceSource() (the workspace is unchanged) and resolve() (what was resolved stays
     /// resolved) when the deadline (setParseDeadline()) has passed.
@@ -144,6 +160,11 @@ namespace SysMLv2::Files {
      *  - Feature chains: the references of a chain `a.b.c` carry the text of the chain up to each link, which takes memory and time that grow
      *    with the square of its length. Beyond 512 links (a left operand of more than 1024 tokens) the features of the further links are not
      *    resolved (as for `f(x).b`), and one warning (ErrorType::WARNING) says so; the text is read all the same.
+     *  - Diagrams (.sysmlg): the same limits apply while the diagram is parsed (nesting, look-ahead) and to the text it is translated into, with
+     *    two differences. The look-ahead of all decisions of a diagram together may use 1000 million units on top of the budget of a text, because
+     *    the graphical grammar has a known quadratic look-ahead: the work grows with the square of the number of typed entries (`a : T;`) of one
+     *    usage compartment. About 9000 entries `a : T [1] = 3;` in one compartment are read (roughly 15 s without a deadline, on a desktop machine); more are rejected
+     *    with "look-ahead budget exceeded". And the translated text is limited, see GraphicalTextExpansion.
      * The thread of the caller needs no large stack for any of it.
      * Prediction caches: the generated parsers of a language share their prediction caches (DFA and contexts) between all instances in the process.
      * After a text that was rejected, or that needed an unusually long look-ahead (a prediction of more than 2000 units), the workspace empties the
@@ -165,7 +186,8 @@ namespace SysMLv2::Files {
         Workspace& operator=(const Workspace&) = delete;
 
         /**
-         * Parses the file at @p path (KerML for ".kerml", XMI for ".kermlx", ".sysmlx" and ".xmi", SysML v2 otherwise). A file that
+         * Parses the file at @p path (KerML for ".kerml", XMI for ".kermlx", ".sysmlx" and ".xmi", a diagram for ".sysmlg", SysML v2
+         * otherwise). A file that
          * cannot be opened becomes a source without elements and with one error.
          * @return the index of the new source.
          */
@@ -267,7 +289,7 @@ namespace SysMLv2::Files {
         void replaceSource(size_t source, std::string text, SourceLanguage language = SourceLanguage::Auto);
 
         /**
-         * Parses every ".kerml" and ".sysml" file and every ".kermlx", ".sysmlx" and ".xmi" file below @p directory (recursively, in
+         * Parses every ".kerml", ".sysml" and ".sysmlg" file and every ".kermlx", ".sysmlx" and ".xmi" file below @p directory (recursively, in
          * sorted path order). The workspace remembers @p directory as the load root of these sources: writeXmi() and exportXmi() name them
          * relative to it when they are not below the export root (XmiWriteOptions::exportRoot).
          * @return the number of files added.
@@ -314,6 +336,13 @@ namespace SysMLv2::Files {
         size_t sourceCount() const;
         /// The name (usually the path) the source was added with.
         const std::string& sourceName(size_t source) const;
+        /**
+         * The SysML v2 text that a diagram source (SourceLanguage::SysMLGraphical) was translated into. Empty for the other sources; for a
+         * diagram it is empty only if the diagram itself could not be read, validated or translated (not if reading the translated text reported
+         * errors). Positions that the workspace reports refer to the diagram, not to this text.
+         * @throws std::out_of_range if @p source is not the index of a source.
+         */
+        const std::string& loweredText(size_t source) const;
         /**
          * The index of the first source that was added under @p name.
          * @return the index, or sourceCount() if there is no such source.

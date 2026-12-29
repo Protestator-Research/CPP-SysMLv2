@@ -1,0 +1,35 @@
+// rows: construct:qualified-end-name, edge:subclassification, edge:definition
+// follows: ends in different namespaces are written as qualified names from the root
+diagram general-view {
+    package-with-name-in-tab p1 {
+        VehicleModel
+        general-view {
+            part-def n1 { «abstract part def» Vehicle }
+            part-def n2 { «part def» Car }
+            part-def n3 { «part def» 'V8 Engine' }
+            part n4 { «part» engine [1] }
+            subclassification e1 (n2 -> n1)
+            composite-feature-membership e2 (n4 -> n2)
+        }
+    }
+    package-with-name-in-tab p2 {
+        Use
+        general-view { part n5 { «part» spare } }
+    }
+    definition e3 (n4 -> n3)
+    definition e4 (n5 -> n3)
+    package-with-name-in-tab p3 {
+        Lib
+        general-view { part-def n6 { «part def» Base } }
+    }
+    part-def n7 {
+        «part def» Sub
+        general-compartment { part n8 { «part» Lib } }
+    }
+    subclassification e5 (n7 -> n6)
+    part n9 {
+        «part» q
+        general-compartment { part n10 { «part» Lib } }
+    }
+    definition e6 (n9 -> n6)
+}

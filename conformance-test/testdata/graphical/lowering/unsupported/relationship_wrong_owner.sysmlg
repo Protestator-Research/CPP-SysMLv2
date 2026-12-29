@@ -1,0 +1,24 @@
+// expect: 11 construct:relationship-wrong-owner
+// expect: 16 construct:relationship-wrong-owner
+// expect: 17 construct:relationship-wrong-owner
+// expect: 22 construct:relationship-wrong-owner
+// reason: the relationship name does not apply to this kind of element
+diagram general-view {
+    part-def n1 { «part def» A }
+    part n0 { «part» u }
+    part n2 {
+        «part» p
+        relationships-compartment { specializes A; }
+    }
+    part-def n3 {
+        «part def» B
+        relationships-compartment {
+            subsets u;
+            defined by A;
+        }
+    }
+    package-with-name-in-tab p1 {
+        P
+        relationships-compartment { specializes A; }
+    }
+}

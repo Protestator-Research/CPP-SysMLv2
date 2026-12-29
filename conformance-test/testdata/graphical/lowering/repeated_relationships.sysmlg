@@ -1,0 +1,32 @@
+// rows: construct:repeated-relationship, construct:specialization-append-usage, edge:subclassification, edge:definition, edge:binary-dependency, edge:n-ary-dependency-client-link, edge:n-ary-dependency-supplier-link, edge:import, edge:annotation-link
+// follows: a relationship stated twice is written once, at its first occurrence; different edges of one kind are all written
+diagram general-view {
+    part-def n1 { «part def» A }
+    part-def n2 { «part def» B }
+    part n3 { «part» x }
+    subclassification e1 (n2 -> n1)
+    subclassification e2 (n2 -> n1)
+    definition e3 (n3 -> n2)
+    definition e4 (n3 -> n1)
+    definition e5 (n3 -> n2)
+    package-with-name-inside p1 { P1 }
+    package-with-name-inside p2 { P2 }
+    package-with-name-inside p3 { P3 }
+    binary-dependency d1 (p1 -> p2)
+    binary-dependency d2 (p1 -> p2)
+    n-ary-association-dot dot
+    n-ary-dependency-client-link c1 (p2 -> dot)
+    n-ary-dependency-client-link c2 (p1 -> dot)
+    n-ary-dependency-client-link c3 (p2 -> dot)
+    n-ary-dependency-supplier-link s1 (dot -> p3)
+    n-ary-dependency-supplier-link s2 (dot -> p3)
+    import i1 (p3 -> p1) { «import» }
+    import i2 (p3 -> p1) { «private import» }
+    comment-with-keyword cm { «comment» N /* Twice. */ }
+    annotation-link l1 (cm -> n1)
+    annotation-link l2 (cm -> n1)
+    comment-without-keyword rc1 { /* On the repeated dependency. */ }
+    annotation-link l3 (rc1 -> d2)
+    comment-without-keyword rc2 { /* On the repeated import. */ }
+    annotation-link l4 (rc2 -> i2)
+}

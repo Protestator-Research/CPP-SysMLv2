@@ -1,0 +1,48 @@
+// rows: compartment:variants-compartment, compartment:variant-elementusages-compartment
+// follows: Table 4, rows 'Variants Compartment' and 'Variant Parts Compartment'
+ItemDefinition ItemDef
+ItemUsage item1
+ItemUsage itemChoice
+ItemUsage itemChoice::_
+PartDefinition Part1
+PartDefinition PartDef
+PartDefinition PartDef1
+PartUsage itemChoice::part2
+PartUsage itemChoice::part3
+PartUsage part1
+PartUsage partChoice
+PartUsage partChoice::part1a
+PartUsage partChoice::part1b
+ReferenceUsage itemChoice::_
+abstract itemChoice
+abstract partChoice
+derived itemChoice::part3
+reference-subsetting itemChoice::_ -> item1
+reference-subsetting itemChoice::_ -> part1
+referential item1
+referential itemChoice
+referential itemChoice::_
+referential itemChoice::_
+referential itemChoice::part2
+referential itemChoice::part3
+referential part1
+referential partChoice
+referential partChoice::part1a
+referential partChoice::part1b
+subclassification PartDef1 -> PartDef
+typing item1 -> ItemDef
+typing itemChoice -> ItemDef
+typing itemChoice::part2 -> Part1
+typing itemChoice::part3 -> Part1
+typing part1 -> Part1
+typing partChoice -> PartDef
+typing partChoice::part1a -> PartDef1
+typing partChoice::part1b -> PartDef1
+variant of itemChoice
+variant of itemChoice
+variant of itemChoice
+variant of itemChoice
+variant of partChoice
+variant of partChoice
+variation itemChoice
+variation partChoice

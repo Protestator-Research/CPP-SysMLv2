@@ -1,0 +1,10 @@
+// rows: node:attribute-def, node:enumeration-def, node:item-def, node:part-def
+// follows: Table 4, rows 'Name Compartment - Definition ...'; Tables 5, 6, 8, 9, definition rows
+diagram general-view {
+    attribute-def n1 { «attribute def» AttributeDef1 }
+    enumeration-def n2 { «enum def» EnumerationDef1 }
+    item-def n3 { «item def» ItemDef1 }
+    part-def n4 { «part def» <PD2> PartDef2 }
+    part-def n5 { «abstract part def» PartDef1 }
+    part-def n6 { «variation part def» PartDef3 }
+}

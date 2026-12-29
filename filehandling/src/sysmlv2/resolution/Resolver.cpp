@@ -23,6 +23,14 @@
 #include <kerml/kernel/functions/Expression.h>
 #include <kerml/kernel/expressions/OperatorExpression.h>
 #include <kerml/kernel/expressions/SelectExpression.h>
+#include <kerml/core/features/ReferenceSubsetting.h>
+#include <sysml/actions/PerformActionUsage.h>
+#include <sysml/constraints/ConstraintUsage.h>
+#include <sysml/requirements/RequirementConstraintMembership.h>
+#include <sysml/usage/Usage.h>
+#include <sysml/usage/VariantMembership.h>
+#include <sysml/views/RenderingUsage.h>
+#include <sysml/views/ViewRenderingMembership.h>
 
 #include <algorithm>
 #include <cstdint>
@@ -169,6 +177,8 @@ namespace SysMLv2::Files::Detail {
             const Scope* skipOwnedOf = nullptr;
             /// The scope of a feature whose value expression the reference is written in: the lookup of the first segment does not start there.
             const Scope* skipStart = nullptr;
+            /// Members of this scope that are only named by an unqualified reference of their own are not candidates.
+            const Scope* skipNamedByReference = nullptr;
         };
         using Visited = std::vector<std::pair<const Scope*, unsigned>>;
 
@@ -430,7 +440,7 @@ namespace SysMLv2::Files::Detail {
             for (const auto& import : source.data->imports) {
                 Scope* scope = root;
                 if (import->owner) {
-                    // The owner may be the (transparent) membership that contains the import.
+                    // The owner is a namespace, or a relationship (transparent: the scope that contains it) whose body contains the import.
                     if (const Scope* owner = scopeFor(import->owner.get())) scope = const_cast<Scope*>(owner);
                 }
                 scope->imports.push_back(import.get());
@@ -479,6 +489,10 @@ namespace SysMLv2::Files::Detail {
         bool accepts(const Query& q, const Element* element) const {
             if (!element || element == q.exclude) return false;
             if (q.maxLevel != std::numeric_limits<int>::max() && levelOf(element) > q.maxLevel) return false;
+            if (q.skipNamedByReference != nullptr && namedByUnqualifiedReference.count(element) != 0) {
+                const auto own = scopeOf.find(element);
+                if (own != scopeOf.end() && own->second->parent == q.skipNamedByReference) return false;
+            }
             switch (q.kind) {
                 case ReferenceKind::Element: return true;
                 case ReferenceKind::Namespace: return dynamic_cast<const Namespace*>(element) != nullptr;
@@ -780,6 +794,8 @@ namespace SysMLv2::Files::Detail {
             finalQuery.exclude = canonical(pending.specific);
             finalQuery.maxLevel = levelOfSource(pending.source);
             finalQuery.skipStart = valueOwnerScope(pending);
+            // (`perform a; perform a;`: neither of the two gives the other the name `a`, both reference a feature that has it)
+            if (segments.size() == 1 && namesItsUsage(pending)) finalQuery.skipNamedByReference = start;
 
             if (pending.role == ReferenceRole::Redefinition && segments.size() == 1 && start && start->element) {
                 noteInheritance(start->element.get());
@@ -894,6 +910,7 @@ namespace SysMLv2::Files::Detail {
             todo.clear();
             for (const auto& item : keyed) todo.push_back(item.second);
 
+            noteNamedByUnqualifiedReference(pending);
             registerResolvedEffectiveNames(pending);
             registerProvisionalNames(pending);
             pendingGenerals.clear();
@@ -941,6 +958,8 @@ namespace SysMLv2::Files::Detail {
                         auto pendingIt = pendingGenerals.find(canonical(reference->specific));
                         if (pendingIt != pendingGenerals.end() && pendingIt->second > 0) --pendingIt->second;
                     }
+                    // (asked before the model is patched: the reference subsetting still holds the placeholder)
+                    const bool namesSpecific = givesName(*reference);
                     reference->resolved = true;
                     reference->resolvedTarget = target;
                     // (`a.b` names a feature chain, a new feature: its placeholder does not stand for the last feature of the chain)
@@ -965,7 +984,7 @@ namespace SysMLv2::Files::Detail {
                             // A patch that cannot be applied leaves the model as recorded; the reference still counts as resolved.
                         }
                     }
-                    if (reference->role == ReferenceRole::Redefinition) registerEffectiveName(reference->specific, target, reference->source);
+                    if (namesSpecific) registerEffectiveName(reference->specific, target, reference->source);
                     progress = true;
                     ++total;
                 }
@@ -1275,21 +1294,71 @@ namespace SysMLv2::Files::Detail {
         }
 
         std::unordered_map<const Element*, std::string> provisionalNames;
+        /// The usages whose name comes from a reference of theirs that is a single name (see Query::skipNamedByReference).
+        std::unordered_set<const Element*> namedByUnqualifiedReference;
 
-        /// The effective names of the redefinitions that are resolved already (XMI specializations, or the references of an earlier run of a
-        /// resolver that was built anew since): resolving registers the name of a redefining feature without a name of its own, so it has
-        /// to be done for these as well. A redefined feature can itself be only known by an effective name: repeat until nothing changes.
-        void registerResolvedEffectiveNames(const std::vector<PendingReference*>& pending) {
-            std::vector<const PendingReference*> redefinitions;
+        /// An unnamed usage that is known by the name of the feature it references: the operation namingFeature of SysML says so for a
+        /// performed action, a variant, a constraint usage in a RequirementConstraintMembership and a rendering usage in a
+        /// ViewRenderingMembership, if it has an owned reference subsetting. A redefinition of the same usage gives it no name then.
+        /// A chain names the usage by its last feature: that is the featureTarget of the standard for constraints, renderings and
+        /// performed actions (the eventOccurrence); for a variant its text gives the chain feature itself, which has no name.
+        /// Known limits: a name-giving reference through an alias with another name can be bound under the alias name if the user is
+        /// declared before the definition; two usages whose references name each other circularly resolve to each other instead of
+        /// being reported; the other of name / short name of the referenced feature than the written one is found only once the
+        /// reference is resolved.
+        static bool isNamedByReference(const std::shared_ptr<Element>& element) {
+            namespace S = SysMLv2::Entities;
+            const auto usage = std::dynamic_pointer_cast<S::Usage>(element);
+            if (!usage || usage->declaredName().has_value() || usage->declaredShortName().has_value()) return false;
+            const auto subsetting = usage->ownedReferenceSubsetting();
+            if (!subsetting || !*subsetting || !(*subsetting)->referencedFeature()) return false;
+            const auto membership = usage->owningMembership();
+            return std::dynamic_pointer_cast<S::PerformActionUsage>(usage) != nullptr ||
+                std::dynamic_pointer_cast<S::VariantMembership>(membership) != nullptr ||
+                (std::dynamic_pointer_cast<S::ConstraintUsage>(usage) && std::dynamic_pointer_cast<S::RequirementConstraintMembership>(membership)) ||
+                (std::dynamic_pointer_cast<S::RenderingUsage>(usage) && std::dynamic_pointer_cast<S::ViewRenderingMembership>(membership));
+        }
+
+        /// The reference is the reference subsetting that gives its usage the name (see isNamedByReference()).
+        static bool namesItsUsage(const PendingReference& reference) {
+            if (reference.role != ReferenceRole::Generalization || !isNamedByReference(reference.specific)) return false;
+            const auto referenced = (*std::dynamic_pointer_cast<SysMLv2::Entities::Usage>(reference.specific)->ownedReferenceSubsetting())->referencedFeature();
+            const Element* target = referenced.get();
+            return target == reference.placeholder.get() || target == reference.resolvedTarget.get() ||
+                (!referenced->chainingFeature().empty() &&
+                 static_cast<const Element*>(referenced->chainingFeature().back().get()) == reference.resolvedTarget.get());
+        }
+
+        /// The reference gives the feature that owns it its effective name: a feature has one, from a redefinition or from a reference.
+        static bool givesName(const PendingReference& reference) {
+            if (reference.role == ReferenceRole::Redefinition) return !isNamedByReference(reference.specific);
+            return namesItsUsage(reference);
+        }
+
+        void noteNamedByUnqualifiedReference(const std::vector<PendingReference*>& pending) {
             for (const PendingReference* reference : pending) {
-                if (reference && reference->resolved && reference->role == ReferenceRole::Redefinition && reference->specific &&
-                    reference->resolvedTarget) {
-                    redefinitions.push_back(reference);
+                if (!reference || isChain(reference->name) || !namesItsUsage(*reference)) continue;
+                bool globalOnly = false;
+                if (splitName(reference->name, globalOnly).size() != 1) continue;
+                const Element* key = canonical(reference->specific);
+                if (key != nullptr && namedByUnqualifiedReference.insert(key).second) noteRegistered(reference->source, key);
+            }
+        }
+
+        /// The effective names of the redefinitions and naming references that are resolved already (XMI specializations, or the
+        /// references of an earlier run of a resolver that was built anew since): resolving registers the name of a feature without a
+        /// name of its own, so it has to be done for these as well. A redefined or referenced feature can itself be only known by an
+        /// effective name: repeat until nothing changes.
+        void registerResolvedEffectiveNames(const std::vector<PendingReference*>& pending) {
+            std::vector<const PendingReference*> naming;
+            for (const PendingReference* reference : pending) {
+                if (reference && reference->resolved && reference->specific && reference->resolvedTarget && givesName(*reference)) {
+                    naming.push_back(reference);
                 }
             }
-            for (bool changed = !redefinitions.empty(); changed;) {
+            for (bool changed = !naming.empty(); changed;) {
                 changed = false;
-                for (const PendingReference* reference : redefinitions) {
+                for (const PendingReference* reference : naming) {
                     const Element* key = canonical(reference->specific);
                     if (key == nullptr || effectivelyNamed.count(key) != 0) continue;
                     registerEffectiveName(reference->specific, reference->resolvedTarget, reference->source);
@@ -1298,14 +1367,16 @@ namespace SysMLv2::Files::Detail {
             }
         }
 
-        /// The name a feature that is declared without a name gets from its first redefinition is known before the redefinition is
-        /// resolved: it is the last segment of the text (`feature redefines elements` is `elements`), which is what a lookup of the
-        /// name inside the owner needs. The name is corrected when the redefined feature turns out to have another name.
+        /// The name a feature that is declared without a name gets from its first redefinition, or from its naming reference, is known
+        /// before that is resolved: it is the last segment of the text (`feature redefines elements` is `elements`, `perform p.a` is
+        /// `a`), which is what a lookup of the name inside the owner needs. The name is corrected when the target turns out to have
+        /// another name. (A redefinition of a chain gets no provisional name.)
         void registerProvisionalNames(const std::vector<PendingReference*>& pending) {
             // (the names of an earlier run() stay: their entries are already among the members of the owners)
             for (const PendingReference* reference : pending) {
-                if (!reference || reference->resolved || reference->role != ReferenceRole::Redefinition || !reference->specific) continue;
-                if (isChain(reference->name)) continue;
+                if (!reference || reference->resolved || !reference->specific) continue;
+                if (!givesName(*reference)) continue;
+                if (reference->role == ReferenceRole::Redefinition && isChain(reference->name)) continue;
                 const Element* key = canonical(reference->specific);
                 if (key == nullptr || effectivelyNamed.count(key) != 0 || provisionalNames.count(key) != 0) continue;
                 auto scopeIt = scopeOf.find(key);
@@ -1328,12 +1399,14 @@ namespace SysMLv2::Files::Detail {
         std::unordered_set<const Element*> effectivelyNamed;
         std::unordered_map<const Element*, std::pair<std::string, std::string>> effectiveNames;
 
-        /// A feature that is declared without a name and redefines another feature is known by the name of the redefined feature
-        /// (KerML 8.3.3.3.4 effectiveName): `feature redefines elements { ... }` can be referred to as `elements`.
+        /// Notes that a reference of @p source registered a name for @p key (see removeSources()).
         void noteRegistered(size_t source, const Element* key) {
             if (source < records.size()) records[source].registeredKeys.push_back(key);
         }
 
+        /// A feature that is declared without a name and redefines another feature is known by the name of the redefined feature
+        /// (KerML 8.3.3.3.4 effectiveName): `feature redefines elements { ... }` can be referred to as `elements`. Some usages are
+        /// known by the name of the feature they reference instead (see isNamedByReference()).
         void registerEffectiveName(const std::shared_ptr<Element>& specific, const std::shared_ptr<Element>& redefined, size_t source) {
             if (!specific || !redefined || specific == redefined) return;
             const Element* key = canonical(specific);
@@ -1359,6 +1432,16 @@ namespace SysMLv2::Files::Detail {
                     effectivelyNamed.insert(key);
                     effectiveNames[key] = {actual.empty() && actualShort.empty() ? provisional->second : actual, actualShort};
                     noteRegistered(source, key);
+                    // (the text wrote one of name and short name: the usage is found by the other one of the redefined feature as well)
+                    const Element* element = scopeIt->second->element.get();
+                    if (Scope* owner = const_cast<Scope*>(scopeIt->second->parent)) {
+                        if (!actual.empty() && actual != provisional->second) {
+                            owner->members[actual].push_back({scopeIt->second->element, visibilityOf(element), nullptr});
+                        }
+                        if (!actualShort.empty() && actualShort != provisional->second && actualShort != actual) {
+                            owner->members[actualShort].push_back({scopeIt->second->element, visibilityOf(element), nullptr});
+                        }
+                    }
                     return;
                 }
                 if (Scope* owner = const_cast<Scope*>(scopeIt->second->parent)) {
@@ -1474,7 +1557,7 @@ namespace SysMLv2::Files::Detail {
      *                            of s as a general otherwise (level rule, see canReplace()).
      *   redirect                 keys = placeholders of s (records[s].redirectKeys) and elements of s: erased. The targets of remaining
      *                            keys are never in s (level rule).
-     *   provisionalNames, effectiveNames, effectivelyNamed   keys that are elements of s, and the keys that references of s registered
+     *   provisionalNames, effectiveNames, effectivelyNamed, namedByUnqualifiedReference   keys that are elements of s, and the keys that references of s registered
      *                            (records[s].registeredKeys): erased. Their entries in `members` sit in the scope of the owner of the
      *                            key, which is of the source of the key (a scope never has a parent of another source). If that source is
      *                            not s, the resolver is marked as tainted and canReplace() refuses from then on.
@@ -1509,6 +1592,7 @@ namespace SysMLv2::Files::Detail {
             d.provisionalNames.erase(key);
             d.effectiveNames.erase(key);
             d.effectivelyNamed.erase(key);
+            d.namedByUnqualifiedReference.erase(key);
         };
         for (const size_t index : removed) {
             auto& record = d.records[index];
@@ -1518,6 +1602,7 @@ namespace SysMLv2::Files::Detail {
                 d.provisionalNames.erase(key);
                 d.effectiveNames.erase(key);
                 d.effectivelyNamed.erase(key);
+                d.namedByUnqualifiedReference.erase(key);
             }
             for (const Element* key : record.visibilityKeys) d.visibility.erase(key);
             for (const ImportRecord* import : record.imports) d.importedName.erase(import);

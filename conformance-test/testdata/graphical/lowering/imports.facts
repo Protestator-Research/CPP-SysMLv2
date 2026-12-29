@@ -1,0 +1,11 @@
+// rows: edge:import, edge:top-level-import, edge:recursive-import
+// follows: Table 3, row 'Import (recursive)' and its note; without a written visibility the import is private
+Package Package0
+Package Package0::Package1
+Package Package2
+Package Package3
+Package Package4
+import Package2 namespace Package0::Package1 private recursive
+import Package3 membership Package0::Package1 public
+import Package4 membership Package3 private
+import Package4 namespace Package0::Package1 protected

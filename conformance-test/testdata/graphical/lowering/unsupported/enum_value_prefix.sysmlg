@@ -1,0 +1,8 @@
+// expect: 6 construct:enum-value-prefix
+// reason: an enumerated value cannot be derived
+diagram general-view {
+    enumeration-def n1 {
+        «enum def» E
+        enums-compartment { / e1; }
+    }
+}

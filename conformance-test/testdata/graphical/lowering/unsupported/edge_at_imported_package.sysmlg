@@ -1,0 +1,10 @@
+// expect: 9 construct:edge-at-imported-package
+// reason: an imported package node declares no element
+diagram general-view {
+    package-with-name-inside p1 { P }
+    package-with-name-in-tab p2 {
+        Q
+        general-view { imported-package-with-name-inside i1 { P } }
+    }
+    binary-dependency d1 (i1 -> p1)
+}

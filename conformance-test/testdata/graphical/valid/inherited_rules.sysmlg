@@ -1,0 +1,35 @@
+// Textual notation that needs special care in the graphical grammar: the new keywords as names of connector and
+// interface ends and of KerML features, and a redefinition shorthand, which has to be read as a usage.
+diagram general-view {
+    package-with-name-in-tab p1 {
+        Wiring
+        members-compartment {
+            interface a : B connect definition ::> x to layout ::> y;
+            connection c : B connect definition ::> x to y;
+            connect diagram references x to y;
+            part def Q { feature definition : Real; }
+            metaclass M definition;
+            metaclass N layout;
+            connect layout ::> x to definition ::> y;
+            part def R { feature layout : Real; }
+            part def Base {
+                attribute h : Integer;
+                attribute width : Integer;
+            }
+        }
+    }
+    // The redefinitions have a meaning here: the definition specializes the one that declares `h` and `width`.
+    part-def n2 {
+        «part def» Derived :> Wiring::Base
+        members-compartment {
+            :>> h = 4;
+            ^ :>> width = 2;
+        }
+    }
+    part-def n1 {
+        «part def» Q
+        attributes-compartment {
+            = 3;
+        }
+    }
+}

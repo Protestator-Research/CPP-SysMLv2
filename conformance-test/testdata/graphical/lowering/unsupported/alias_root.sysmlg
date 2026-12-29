@@ -1,0 +1,5 @@
+// expect: 4 construct:alias-root
+// reason: the textual parser rejects an alias in the root namespace
+diagram general-view {
+    part-def n1 { «part def» A «alias» B }
+}

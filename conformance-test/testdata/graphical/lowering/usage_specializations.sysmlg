@@ -1,0 +1,19 @@
+// rows: edge:definition, edge:subsetting, edge:redefinition, edge:reference-subsetting, construct:specialization-append-usage, construct:unnamed-with-textual-form
+// follows: Table 4, rows 'Part defined by Part Definition', 'Subsetting', 'Redefinition'; Table 9 (reference-subsetting)
+diagram general-view {
+    part-def d1 { «part def» Part1 }
+    part-def d2 { «part def» Part1S :> Part1 }
+    part n1 { «part» part1 : Part1 [0..*] }
+    part n2 { «part» part2 : Part1 [0..*] }
+    composite-feature-membership m1 (n2 -> n1)
+    part n3 { «part» part1S [1] }
+    definition e1 (n3 -> d2)
+    subsetting e2 (n3 -> n1)
+    part n4 { «part» part2R : Part1S }
+    composite-feature-membership m2 (n4 -> n3)
+    redefinition e3 (n4 -> n2)
+    part n5 { «part» action1 }
+    reference-subsetting e4 (n5 -> n1)
+    part n6 { «part» }
+    definition e5 (n6 -> d1)
+}

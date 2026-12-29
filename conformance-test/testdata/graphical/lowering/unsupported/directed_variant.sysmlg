@@ -1,0 +1,10 @@
+// expect: 7 construct:directed-variant
+// reason: variant precedes the direction in the textual notation
+diagram general-view {
+    part-def n1 {
+        «variation part def» V
+        directed-features-compartment {
+            in variant part x;
+        }
+    }
+}

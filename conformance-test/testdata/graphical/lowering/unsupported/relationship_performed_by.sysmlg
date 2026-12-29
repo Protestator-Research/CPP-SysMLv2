@@ -1,0 +1,9 @@
+// expect: 7 relationship:performed by
+// reason: actions are not part of stage 1 (there is no action node, so the performed element is shown as a part)
+diagram general-view {
+    part n1 { «part» a }
+    part n2 {
+        «part» b
+        relationships-compartment { performed by a; }
+    }
+}

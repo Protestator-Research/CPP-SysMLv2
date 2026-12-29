@@ -1,0 +1,20 @@
+// rows: construct:specialization-declared-and-drawn, edge:subclassification, edge:definition, edge:subsetting, relationship:defined by
+// follows: a declaration is copied verbatim; the same relationship drawn or listed again is written a second time
+PartDefinition A
+PartDefinition B
+PartUsage a
+PartUsage x
+PartUsage y
+PartUsage z
+referential a
+referential x
+referential y
+referential z
+subclassification B -> A
+subclassification B -> A
+subsetting y -> a
+subsetting y -> a
+typing x -> B
+typing x -> B
+typing z -> B
+typing z -> B

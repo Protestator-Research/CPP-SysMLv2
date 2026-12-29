@@ -1,0 +1,16 @@
+// rows: construct:variant-by-ownership, edge:owned-membership
+// follows: Table 4, row 'Variant Membership' (`«variant part»` cannot be written in the format)
+PartDefinition Part1
+PartUsage part1
+PartUsage part1::part1a
+PartUsage part1::part1b
+abstract part1
+referential part1
+referential part1::part1a
+referential part1::part1b
+typing part1 -> Part1
+typing part1::part1a -> Part1
+typing part1::part1b -> Part1
+variant of part1
+variant of part1
+variation part1

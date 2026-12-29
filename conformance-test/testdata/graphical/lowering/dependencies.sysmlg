@@ -1,0 +1,17 @@
+// rows: edge:binary-dependency
+// follows: Table 1, row 'Dependency'; without a name the textual parser needs `from` to be left out
+diagram general-view {
+    package-with-name-inside p1 { Package1 }
+    package-with-name-inside p2 { Package2 }
+    binary-dependency d1 (p2 -> p1)
+    binary-dependency d2 (p1 -> p2) { <u> Use }
+    package-with-name-in-tab p3 {
+        Package3
+        general-view {
+            part-def n1 { «part def» X }
+            part-def n2 { «part def» Y }
+            binary-dependency d3 (n1 -> n2) { uses }
+        }
+    }
+    binary-dependency d4 (n1 -> p1)
+}

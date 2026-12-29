@@ -1,0 +1,17 @@
+// rows: edge:subclassification, edge:binary-dependency, edge:owned-membership, edge:import, construct:ownership-overrides-nesting
+// follows: where an edge is written decides the namespace of a dependency only; specialization, membership and import edges do not depend on it
+diagram general-view {
+    part-def n1 { «part def» T }
+    part-def n2 { «part def» U }
+    package-with-name-inside p2 { Q }
+    package-with-name-in-tab p {
+        P
+        general-view {
+            part-def n3 { «part def» S }
+            subclassification e1 (n1 -> n2)
+            binary-dependency e2 (n1 -> n2)
+            owned-membership e3 (n2 -> n3)
+            import e4 (p2 -> p) { «import» }
+        }
+    }
+}

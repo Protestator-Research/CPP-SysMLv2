@@ -1,0 +1,6 @@
+// rows: compartment:documentation-compartment, annotation:documentation
+// follows: Table 2, row 'Documentation Compartment'
+Documentation P::Document1 about P
+Documentation PartDef1::_ about PartDef1
+Package P
+PartDefinition PartDef1

@@ -1,0 +1,34 @@
+// rows: node:attribute, node:enumeration, node:item, node:item-ref, node:part, node:part-ref, construct:ref-already-written
+// follows: Tables 5, 8, 9, usage rows; Table 4, row 'Name Compartment - Usage'
+AttributeDefinition A1
+AttributeUsage attribute1
+EnumerationDefinition E1
+EnumerationUsage enum1
+ItemDefinition I1
+ItemUsage item1
+ItemUsage item2
+PartDefinition P1
+PartUsage part1
+PartUsage part2
+PartUsage part3
+PartUsage part4
+abstract E1
+abstract part4
+individual part4
+referential attribute1
+referential enum1
+referential item1
+referential item2
+referential part1
+referential part2
+referential part3
+referential part4
+short part1 p#2
+typing attribute1 -> A1
+typing enum1 -> E1
+typing item1 -> I1
+typing item2 -> I1
+typing part1 -> P1
+typing part2 -> P1
+typing part3 -> P1
+typing part4 -> P1

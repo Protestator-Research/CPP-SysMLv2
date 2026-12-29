@@ -1,0 +1,5 @@
+// expect: 4 construct:imported-package-unnamed
+// reason: there is no name to import
+diagram general-view {
+    imported-package-with-name-inside i1 { }
+}

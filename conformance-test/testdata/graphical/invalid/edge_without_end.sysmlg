@@ -1,0 +1,5 @@
+// An edge needs two ends.
+diagram general-view {
+    part-def n1 { «part def» Vehicle }
+    subclassification e1 (n1)
+}

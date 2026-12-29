@@ -1,0 +1,9 @@
+// rows: node:imported-package-with-name-inside, node:imported-package-with-name-in-tab, construct:repeated-relationship, edge:top-level-import
+// follows: Table 3, row 'Package with imported package (nested notation)'; at the root the import is private; a short name is not written into the import
+Package Package1
+Package Package2
+Package Package3
+import (root) namespace Package2 private
+import (root) namespace Package3 private
+import Package1 namespace Package2 public
+import Package1 namespace Package3 public

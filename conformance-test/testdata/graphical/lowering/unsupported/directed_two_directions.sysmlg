@@ -1,0 +1,11 @@
+// expect: 8 construct:directed-two-directions
+// reason: a usage has one direction
+diagram general-view {
+    package-with-name-inside p { P }
+    part-def n1 {
+        «part def» V
+        directed-features-compartment {
+            in out x;
+        }
+    }
+}

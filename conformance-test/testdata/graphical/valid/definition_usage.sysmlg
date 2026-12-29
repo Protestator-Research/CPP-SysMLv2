@@ -1,0 +1,40 @@
+// Extended definitions and usages, the feature and variant compartments, and every type relationship.
+diagram general-view {
+    extended-def x1 {
+        «abstract #safety def» Hazard «alias» Risk, Danger
+        features-compartment {
+            severity : Integer = 3;
+            ^ ref cause : Cause [0..*];
+            / likelihood : Real;
+            …
+        }
+    }
+    extended-usage x2 {
+        «variation ref #safety» ^ hazard : Hazard :> hazards
+        variants-compartment {
+            part variantA : Hazard;
+            …
+        }
+        variant-elementusages-compartment {
+            part variantB : Hazard;
+        }
+    }
+    // A specialization is written either in the text of a node or as an edge, never both.
+    part-def t1 { «abstract part def» Engine «alias» Motor }
+    part-def t2 { «part def» PowerSource }
+    part u1 { «part» main «alias» primary }
+    part u2 { «part» backup }
+    part-ref u3 { «ref part» shared }
+    part u4 { «part» spare }
+    item-def t3 { «item def» Fuel :> Matter }
+
+    subclassification r1 (t1 -> t2)
+    definition r2 (u1 -> t1)
+    composite-feature-membership r3 (u1 -> t2)
+    composite-feature-membership r4 (u2 -> t2)
+    subsetting r5 (u2 -> u1)
+    noncomposite-feature-membership r6 (u3 -> t2)
+    reference-subsetting r7 (u3 -> u1)
+    composite-feature-membership r8 (u4 -> t1)
+    redefinition r9 (u4 -> u2)
+}

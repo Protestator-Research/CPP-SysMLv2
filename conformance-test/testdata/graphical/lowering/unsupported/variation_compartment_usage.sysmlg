@@ -1,0 +1,8 @@
+// expect: 6 construct:variation-compartment-usage
+// reason: the usages of a variation must be variants
+diagram general-view {
+    part-def n1 {
+        «variation part def» V
+        parts-compartment { p; }
+    }
+}

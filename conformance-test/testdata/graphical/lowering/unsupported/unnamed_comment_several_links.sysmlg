@@ -1,0 +1,9 @@
+// expect: 6 construct:unnamed-comment-several-links
+// reason: the textual parser rejects 'comment about' without a name
+diagram general-view {
+    part n1 { «part» a }
+    part n2 { «part» b }
+    comment-without-keyword c1 { /* c */ }
+    annotation-link l1 (c1 -> n1)
+    annotation-link l2 (c1 -> n2)
+}

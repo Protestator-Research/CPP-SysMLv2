@@ -1,0 +1,17 @@
+// expect: 11 construct:directed-non-usage
+// expect: 12 construct:directed-non-usage
+// expect: 13 construct:directed-non-usage
+// expect: 14 construct:directed-non-usage
+// reason: only usages have a direction
+diagram general-view {
+    package-with-name-inside p { P }
+    part-def n1 {
+        «part def» V
+        directed-features-compartment {
+            in part def B;
+            in alias X for V;
+            in import P::*;
+            in doc /* d */
+        }
+    }
+}

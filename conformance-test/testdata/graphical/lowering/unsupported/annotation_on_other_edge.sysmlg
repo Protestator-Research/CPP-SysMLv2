@@ -1,0 +1,9 @@
+// expect: 8 construct:annotation-on-other-edge
+// reason: the subclassification has no body of its own
+diagram general-view {
+    part-def n1 { «part def» A }
+    part-def n2 { «part def» B }
+    subclassification e1 (n2 -> n1)
+    comment-without-keyword c1 { /* c */ }
+    annotation-link l1 (c1 -> e1)
+}

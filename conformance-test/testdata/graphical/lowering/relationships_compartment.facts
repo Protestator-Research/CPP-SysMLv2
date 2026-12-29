@@ -1,0 +1,12 @@
+// rows: compartment:relationships-compartment, relationship:defined by, relationship:specializes, relationship:subsets, construct:repeated-relationship
+// follows: Table 4, row 'Relationships Compartment' (the forward names only)
+PartDefinition PartDef1
+PartDefinition PartDef2
+PartUsage part1
+PartUsage part2
+referential part1
+referential part2
+subclassification PartDef2 -> PartDef1
+subsetting part2 -> part1
+typing part1 -> PartDef1
+typing part2 -> PartDef2

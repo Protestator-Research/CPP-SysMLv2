@@ -1,0 +1,28 @@
+// expect: 14 construct:variant-without-element-keyword
+// expect: 15 construct:variant-without-element-keyword
+// expect: 16 construct:variant-without-element-keyword
+// expect: 17 construct:variant-without-element-keyword
+// expect: 18 construct:variant-without-element-keyword
+// expect: 24 construct:variant-without-element-keyword
+// expect: 25 construct:variant-without-element-keyword
+// reason: the text would be a reference to an existing element or a syntax error
+diagram general-view {
+    part-def n0 { «part def» D }
+    part-def n1 {
+        «variation part def» V
+        variants-compartment {
+            a : D;
+            c = 3;
+            in d;
+            / e;
+            f [2];
+        }
+    }
+    part-def n2 {
+        «variation part def» W
+        variant-elementusages-compartment {
+            g : D;
+            b;
+        }
+    }
+}

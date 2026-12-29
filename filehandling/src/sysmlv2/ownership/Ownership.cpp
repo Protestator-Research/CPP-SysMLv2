@@ -110,6 +110,7 @@ namespace SysMLv2::Files {
                 if (!owner) return;
                 auto ns = std::dynamic_pointer_cast<K::Namespace>(owner);
                 visited.insert(owner.get());
+                if (isPlainRelationship(owner.get())) completeBody(std::dynamic_pointer_cast<K::Relationship>(owner));
 
                 // Members that a listener already related to the owner through a membership of its own.
                 std::unordered_set<const K::Element*> wrapped;
@@ -140,6 +141,7 @@ namespace SysMLv2::Files {
                                 if (once.insert(ns.get(), 1, [&] { return ns->memberships(); }, membership.get())) ns->appendMembership(membership);
                             }
                             appendUnique(ownedRelationships, membership);
+                            completeBody(membership);
                             continue;
                         }
                     }
@@ -154,6 +156,7 @@ namespace SysMLv2::Files {
                             }
                         }
                         appendUnique(ownedRelationships, relationship);
+                        completeBody(relationship);
                         continue;
                     }
                     // An owned member.
@@ -174,15 +177,54 @@ namespace SysMLv2::Files {
                     appendUnique(ownedRelationships, membership);
                     process(child);
                 }
-                if (!ownedRelationships.empty()) {
-                    auto existing = owner->ownedRelationship();
-                    std::unordered_set<const K::Relationship*> present;
-                    for (const auto& relationship : existing) present.insert(relationship.get());
-                    for (const auto& relationship : ownedRelationships) {
-                        if (present.insert(relationship.get()).second) existing.push_back(relationship);
-                    }
-                    owner->setOwnedRelationship(existing);
+                addOwnedRelationships(owner, ownedRelationships);
+            }
+
+            static void addOwnedRelationships(const ElementPtr& owner, const std::vector<std::shared_ptr<K::Relationship>>& relationships) {
+                if (relationships.empty()) return;
+                auto existing = owner->ownedRelationship();
+                std::unordered_set<const K::Relationship*> present;
+                for (const auto& relationship : existing) present.insert(relationship.get());
+                for (const auto& relationship : relationships) {
+                    if (present.insert(relationship.get()).second) existing.push_back(relationship);
                 }
+                owner->setOwnedRelationship(existing);
+            }
+
+            // The body of a relationship (dependency, import, ...) owns its annotating elements through an Annotation each that annotates
+            // the relationship (KerML: RelationshipBody, OwnedAnnotation). The parsers put the annotating element of a dependency or an
+            // import into the relationship directly; an XMI document has the Annotation already. (For the body of an alias the parsers
+            // put it into the enclosing package instead: the alias case only occurs in models read from XMI.) A membership that owns its
+            // member has no such body.
+            void completeBody(const std::shared_ptr<K::Relationship>& relationship) {
+                if (!relationship || std::dynamic_pointer_cast<K::OwningMembership>(relationship) ||
+                    std::dynamic_pointer_cast<K::Annotation>(relationship)) return;
+                std::vector<std::shared_ptr<K::Relationship>> annotations;
+                std::vector<ElementPtr> wrapped;
+                for (const auto& child : relationship->ownedElements()) {
+                    auto annotation = std::dynamic_pointer_cast<K::Annotation>(child);
+                    if (!annotation) {
+                        const auto annotating = std::dynamic_pointer_cast<K::AnnotatingElement>(child);
+                        if (!annotating || child->owningRelationship()) continue;
+                        annotation = std::make_shared<K::Annotation>();
+                        annotation->setAnnotatedElement(relationship);
+                        annotation->setAnnotatingElement(annotating);
+                        annotation->appendElementToOwnedRelatedElement(child);
+                        annotation->appendOwnedElement(child);
+                        child->setOwningRelationship(annotation);
+                        child->setOwner(relationship);
+                        input.elements->push_back(annotation);
+                        relationship->appendOwnedElement(annotation);
+                        wrapped.push_back(child);
+                    }
+                    if (!annotation->owningRelatedElement()) annotation->setOwningRelatedElement(relationship);
+                    if (!annotation->owner()) annotation->setOwner(relationship);
+                    annotations.push_back(annotation);
+                }
+                addOwnedRelationships(relationship, annotations);
+                // The annotating element has members of its own (the values of a metadata annotation). It is related to its owner
+                // above, so processChildren does not come to it.
+                for (const auto& element : wrapped) process(element);
             }
 
             std::shared_ptr<K::OwningMembership> createMembership(const ElementPtr& owner, const std::shared_ptr<K::Namespace>& ns,

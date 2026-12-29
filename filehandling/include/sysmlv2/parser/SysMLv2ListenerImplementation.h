@@ -97,13 +97,13 @@ public:
     virtual void exitUsage_element(SysMLv2Parser::Usage_elementContext* /*ctx*/) override {}
 
     virtual void enterBasic_definition_prefix(SysMLv2Parser::Basic_definition_prefixContext* /*ctx*/) override {}
-    virtual void exitBasic_definition_prefix(SysMLv2Parser::Basic_definition_prefixContext* /*ctx*/) override {}
+    virtual void exitBasic_definition_prefix(SysMLv2Parser::Basic_definition_prefixContext* ctx) override;
 
     virtual void enterDefinition_extension_keyword(SysMLv2Parser::Definition_extension_keywordContext* /*ctx*/) override {}
     virtual void exitDefinition_extension_keyword(SysMLv2Parser::Definition_extension_keywordContext* /*ctx*/) override {}
 
     virtual void enterDefinition_prefix(SysMLv2Parser::Definition_prefixContext* /*ctx*/) override {}
-    virtual void exitDefinition_prefix(SysMLv2Parser::Definition_prefixContext* ctx) override;
+    virtual void exitDefinition_prefix(SysMLv2Parser::Definition_prefixContext* /*ctx*/) override {}
 
     virtual void enterDefinition(SysMLv2Parser::DefinitionContext* /*ctx*/) override {}
     virtual void exitDefinition(SysMLv2Parser::DefinitionContext* /*ctx*/) override {}
@@ -142,7 +142,7 @@ public:
     virtual void exitRef_prefix(SysMLv2Parser::Ref_prefixContext* /*ctx*/) override {}
 
     virtual void enterBasic_usage_prefix(SysMLv2Parser::Basic_usage_prefixContext* /*ctx*/) override {}
-    virtual void exitBasic_usage_prefix(SysMLv2Parser::Basic_usage_prefixContext* /*ctx*/) override {}
+    virtual void exitBasic_usage_prefix(SysMLv2Parser::Basic_usage_prefixContext* ctx) override;
 
     virtual void enterEnd_usage_prefix(SysMLv2Parser::End_usage_prefixContext* /*ctx*/) override {}
     virtual void exitEnd_usage_prefix(SysMLv2Parser::End_usage_prefixContext* ctx) override;
@@ -160,7 +160,7 @@ public:
     virtual void exitUnextended_usage_prefix(SysMLv2Parser::Unextended_usage_prefixContext* /*ctx*/) override {}
 
     virtual void enterUsage_prefix(SysMLv2Parser::Usage_prefixContext* /*ctx*/) override {}
-    virtual void exitUsage_prefix(SysMLv2Parser::Usage_prefixContext* ctx) override;
+    virtual void exitUsage_prefix(SysMLv2Parser::Usage_prefixContext* /*ctx*/) override {}
 
     virtual void enterUsage(SysMLv2Parser::UsageContext* /*ctx*/) override {}
     virtual void exitUsage(SysMLv2Parser::UsageContext* /*ctx*/) override {}
@@ -1199,8 +1199,8 @@ private:
     std::optional<KerML::Entities::VisibilityKind> explicitVisibility(antlr4::ParserRuleContext* ctx) const;
     void computeVisibilities();
 
-    void applyUsagePrefix(SysMLv2Parser::Usage_prefixContext* prefix, const std::shared_ptr<KerML::Entities::Feature>& feature);
-    void applyOccurrenceUsagePrefix(SysMLv2Parser::Occurrence_usage_prefixContext* prefix, const std::shared_ptr<KerML::Entities::Feature>& feature);
+    void applyShortFormReference(antlr4::ParserRuleContext* usageContext, SysMLv2Parser::Owned_reference_subsettingContext* reference,
+        SysMLv2Parser::Feature_specialization_partContext* specialization);
     void finishFeature(SysMLv2Parser::Feature_prefixContext* prefix, SysMLv2Parser::Feature_declarationContext* declaration);
     void applyFeatureSpecializationPart(SysMLv2Parser::Feature_specialization_partContext* part, const std::shared_ptr<KerML::Entities::Feature>& feature);
     void applyFeatureSpecifications(const std::vector<SysMLv2Parser::Feature_specializationContext*>& specifications, const std::shared_ptr<KerML::Entities::Feature>& feature);
@@ -1228,6 +1228,10 @@ private:
     std::map<antlr4::ParserRuleContext*, std::weak_ptr<KerML::Entities::Element>> PushedByContext;
     void recordPush(antlr4::ParserRuleContext* ctx, const std::shared_ptr<KerML::Entities::Element>& elem);
     bool shouldApplyToTop(antlr4::ParserRuleContext* ctx) const;
+    bool isPrefixOfTerminate(antlr4::ParserRuleContext* ctx) const;
+
+    /// The usages in front of which `ref` is written (see exitStart, which determines isComposite).
+    std::unordered_set<const KerML::Entities::Element*> ReferentialByKeyword;
 
     /// The memberships that the member rules of the grammar stand for (`variant`, `objective`, `entry`, `return`, ... members);
     /// see SysMLv2::Files::buildOwnership, which creates the membership of every member when the source is complete.

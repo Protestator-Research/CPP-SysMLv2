@@ -1,0 +1,10 @@
+// rows: edge:subclassification, edge:binary-dependency, edge:owned-membership, edge:import, construct:ownership-overrides-nesting
+// follows: where an edge is written decides the namespace of a dependency only; specialization, membership and import edges do not depend on it
+Package P
+Package Q
+PartDefinition P::S
+PartDefinition P::S::U
+PartDefinition T
+dependency P::_: T -> P::S::U
+import Q membership P private
+subclassification T -> P::S::U

@@ -1,0 +1,13 @@
+// rows: edge:subclassification, construct:specialization-append-definition
+// follows: Table 4, row 'Subclassification'
+diagram general-view {
+    part-def n1 { «part def» Part2 }
+    part-def n2 { «part def» Part2S }
+    part-def n3 { «part def» Other }
+    part-def n4 { «part def» Part2T :> Other }
+    part-def n5 { «part def» Both }
+    subclassification e1 (n2 -> n1)
+    subclassification e2 (n4 -> n1)
+    subclassification e3 (n5 -> n1)
+    subclassification e4 (n5 -> n3)
+}

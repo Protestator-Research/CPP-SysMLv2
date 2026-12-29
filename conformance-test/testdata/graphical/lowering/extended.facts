@@ -1,0 +1,12 @@
+// rows: node:extended-def, node:extended-usage
+// follows: graphical BNF extended-def and extended-usage (no table row)
+Definition P::X
+MetadataDefinition P::m
+Package P
+PartDefinition P::D
+Usage P::x
+Usage P::y
+abstract P::X
+referential P::x
+referential P::y
+typing P::x -> P::D

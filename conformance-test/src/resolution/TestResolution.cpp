@@ -3386,3 +3386,333 @@ TEST(InvokedFeatureChain, TheChainFollowsTheTextWhenTheSourceIsReplaced) {
     EXPECT_EQ(chainOf(invocations[0]), nullptr);
     EXPECT_EQ(invocations[0]->instantiatedType(), ws.find("Lib::Car::twice"));
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The short forms that name an existing feature (`variant x;`, `perform x;`, ...)
+// ---------------------------------------------------------------------------------------------------------------------
+
+/// "<line>:<name>" of every unresolved reference.
+std::vector<std::string> linesAndNames(const Workspace& ws) {
+    std::vector<std::string> result;
+    for (const auto& info : ws.unresolvedReferences()) result.push_back(std::to_string(info.line) + ":" + info.name);
+    std::sort(result.begin(), result.end());
+    return result;
+}
+
+/// One short form in each line from line 2 on; `suffix` is appended to every referenced name.
+std::string shortForms(const std::string& suffix) {
+    return "part def T { action a; state s; part ev; } requirement r0; use case uc0; constraint c0; concern cn0; rendering rd0; "
+           "part def V { part part1; }\n"
+           "variation part def Var :> V { variant part1" + suffix + "; }\n"
+           "part def P :> T { perform a" + suffix + "; }\n"
+           "part def E :> T { exhibit s" + suffix + "; }\n"
+           "part def O :> T { event ev" + suffix + "; }\n"
+           "part def S { satisfy r0" + suffix + "; }\n"
+           "part def I { include uc0" + suffix + "; }\n"
+           "part def C { assert c0" + suffix + "; }\n"
+           "requirement def Q { require c0" + suffix + "; }\n"
+           "requirement def U { assume c0" + suffix + "; }\n"
+           "requirement def F { frame cn0" + suffix + "; }\n"
+           "view def Vw { render rd0" + suffix + "; }\n"
+           "state def St { entry a" + suffix + "; } action a;\n";
+}
+
+TEST(ShortFormReferences, ExistingAndInheritedNamesResolve) {
+    One m(shortForms(""));
+    EXPECT_TRUE(m.ws.unresolvedReferences().empty()) << linesAndNames(m.ws).front();
+}
+
+TEST(ShortFormReferences, UnknownNamesAreReportedWithTheirLine) {
+    One m(shortForms("Nope"));
+    std::vector<std::string> expected = {"2:part1Nope", "3:aNope", "4:sNope", "5:evNope", "6:r0Nope", "7:uc0Nope", "8:c0Nope", "9:c0Nope",
+                                         "10:c0Nope", "11:cn0Nope", "12:rd0Nope", "13:aNope"};
+    std::sort(expected.begin(), expected.end());
+    EXPECT_EQ(linesAndNames(m.ws), expected);
+    const auto [elements, errors] = SysMLv2::Files::Parser::parseSysMLv2(shortForms("Nope"), "", true);
+    EXPECT_EQ(errors.size(), expected.size());
+}
+
+// An unnamed usage that only references a feature is known by the name of that feature where the standard says so (SysML operation
+// namingFeature: PerformActionUsage, a variant Usage, a ConstraintUsage in a RequirementConstraintMembership, a RenderingUsage in a
+// ViewRenderingMembership).
+
+/// The only element of type @p T that is owned by the element with the declared name @p owner.
+template <class T>
+std::shared_ptr<T> ownedBy(const Workspace& ws, const std::string& owner) {
+    std::shared_ptr<T> result;
+    for (const auto& element : ws.elements(0)) {
+        const auto typed = as<T>(element);
+        if (!typed || !element->owner() || element->owner()->declaredName() != owner) continue;
+        EXPECT_EQ(result, nullptr) << "more than one in " << owner;
+        result = typed;
+    }
+    EXPECT_NE(result, nullptr) << "none in " << owner;
+    return result;
+}
+
+template <class T>
+void expectShortFormNamesItsUsage(const std::string& text, const std::string& first, const std::string& second) {
+    SCOPED_TRACE(text);
+    One m(text);
+    EXPECT_TRUE(m.ws.unresolvedReferences().empty()) << linesAndNames(m.ws).front();
+    const auto origin = ownedBy<T>(m.ws, first);
+    const auto user = ownedBy<KerML::Entities::Feature>(m.ws, second);
+    ASSERT_TRUE(origin && user && user->ownedReferenceSubsetting());
+    EXPECT_EQ((*user->ownedReferenceSubsetting())->referencedFeature(), as<KerML::Entities::Feature>(origin));
+}
+
+TEST(ShortFormNames, PerformedActionNamesThePerformUsage) {
+    expectShortFormNamesItsUsage<SysMLv2::Entities::PerformActionUsage>(
+        "package Acts { action a; } part def M { perform Acts::a; } part m : M { perform a; }", "M", "m");
+}
+
+TEST(ShortFormNames, RequiredConstraintNamesTheConstraintUsage) {
+    expectShortFormNamesItsUsage<SysMLv2::Entities::ConstraintUsage>(
+        "package L { constraint q; } requirement def R { require L::q; } requirement r : R { require q; }", "R", "r");
+}
+
+TEST(ShortFormNames, ReferencedFeatureNamesTheVariant) {
+    One m("package X { part p1; } variation part def V { variant X::p1; } part y { event V::p1; }");
+    EXPECT_TRUE(m.ws.unresolvedReferences().empty()) << linesAndNames(m.ws).front();
+    const auto variant = ownedBy<SysMLv2::Entities::ReferenceUsage>(m.ws, "V");
+    const auto event = ownedBy<SysMLv2::Entities::EventOccurrenceUsage>(m.ws, "y");
+    ASSERT_TRUE(variant && event && event->ownedReferenceSubsetting());
+    EXPECT_EQ((*event->ownedReferenceSubsetting())->referencedFeature().get(), static_cast<KerML::Entities::Feature*>(variant.get()));
+}
+
+// (a ConstraintUsage is named by the featureTarget of a referenced chain: its last feature)
+TEST(ShortFormNames, ChainNamesTheUsageByItsLastFeature) {
+    One m("package L { part p { constraint q; } } requirement def R { require L::p.q; } requirement r : R { require q; }");
+    EXPECT_TRUE(m.ws.unresolvedReferences().empty()) << linesAndNames(m.ws).front();
+    const auto origin = ownedBy<SysMLv2::Entities::ConstraintUsage>(m.ws, "R");
+    const auto user = ownedBy<SysMLv2::Entities::ConstraintUsage>(m.ws, "r");
+    ASSERT_TRUE(origin && user && user->ownedReferenceSubsetting());
+    EXPECT_EQ((*user->ownedReferenceSubsetting())->referencedFeature().get(), static_cast<KerML::Entities::Feature*>(origin.get()));
+}
+
+// (the outer feature of the same name is what the first of the sibling short forms reference: none of them gives the other its name)
+TEST(ShortFormNames, SiblingShortFormsDoNotReferenceEachOther) {
+    One m("action a; part def M { perform a; perform a; }");
+    EXPECT_TRUE(m.ws.unresolvedReferences().empty()) << linesAndNames(m.ws).front();
+    int count = 0;
+    for (const auto& element : m.ws.elements(0)) {
+        const auto perform = as<SysMLv2::Entities::PerformActionUsage>(element);
+        if (!perform) continue;
+        ++count;
+        ASSERT_TRUE(perform->ownedReferenceSubsetting());
+        EXPECT_EQ((*perform->ownedReferenceSubsetting())->referencedFeature(), as<KerML::Entities::Feature>(m.ws.find("a")));
+    }
+    EXPECT_EQ(count, 2);
+}
+
+// EventOccurrenceUsage has no namingFeature of its own, and `assert` is not a RequirementConstraintMembership: these usages have no name.
+TEST(ShortFormNames, OtherUnnamedShortFormsStayWithoutAName) {
+    One event("package X { part p1; } part def M { event X::p1; } part m : M { event p1; }");
+    EXPECT_EQ(linesAndNames(event.ws), std::vector<std::string>{"1:p1"});
+    One assertion("package L { constraint q; } part def M { assert L::q; } part m : M { assert q; }");
+    EXPECT_EQ(linesAndNames(assertion.ws), std::vector<std::string>{"1:q"});
+}
+
+TEST(ShortFormNames, ANamedUsageKeepsItsOwnName) {
+    One m("package Acts { action a; } part def M { perform action b ::> Acts::a; } part m : M { perform b; }\n"
+          "part n : M { perform a; }");
+    EXPECT_EQ(linesAndNames(m.ws), std::vector<std::string>{"2:a"});
+}
+
+TEST(KerMLImportVisibility, APublicImportInATypeBodyIsReexported) {
+    One m("package P { class A; } class C { public import P::A; } feature g : C::A;", SourceLanguage::KerML, "test.kerml");
+    EXPECT_TRUE(m.ws.unresolvedReferences().empty()) << linesAndNames(m.ws).front();
+}
+
+// (namingFeature of a PerformActionUsage is the performed action: the redefinition of the same usage gives no name)
+TEST(ShortFormNames, TheReferenceNamesAUsageThatAlsoRedefines) {
+    const std::string definition = "part def M :> B { perform A::a :>> z; } ";
+    const std::string usage = "part m : M { perform a; action k :> z; } ";
+    for (const bool definitionFirst : {true, false}) {
+        const std::string text = "package A { action a; } action z; part def B { action z; } " +
+                                 (definitionFirst ? definition + usage : usage + definition);
+        SCOPED_TRACE(text);
+        One m(text);
+        EXPECT_TRUE(m.ws.unresolvedReferences().empty()) << linesAndNames(m.ws).front();
+        const auto origin = ownedBy<SysMLv2::Entities::PerformActionUsage>(m.ws, "M");
+        const auto user = ownedBy<SysMLv2::Entities::PerformActionUsage>(m.ws, "m");
+        const auto other = ownedBy<SysMLv2::Entities::ActionUsage>(m.ws, "B");
+        ASSERT_TRUE(origin && user && other && user->ownedReferenceSubsetting());
+        EXPECT_EQ((*user->ownedReferenceSubsetting())->referencedFeature(), as<KerML::Entities::Feature>(origin));
+        // (the usage of M is not known as `z`)
+        for (const auto& element : m.ws.elements(0)) {
+            const auto subsetting = as<KerML::Entities::Subsetting>(element);
+            if (!subsetting || !subsetting->owningRelatedElement() || subsetting->owningRelatedElement()->declaredName() != "k") continue;
+            EXPECT_NE(subsetting->general(), std::static_pointer_cast<KerML::Entities::Type>(origin));
+        }
+    }
+}
+
+// (a chain names the usage by its last feature, also before the chain is resolved: both declaration orders give the same result)
+TEST(ShortFormNames, AChainNamesItsUsageInEitherDeclarationOrder) {
+    const std::string definition = "part def M { perform p.a; } ";
+    const std::string usage = "part m : M { perform a; } ";
+    for (const bool definitionFirst : {true, false}) {
+        const std::string text = "action a; part p { action a; } " + (definitionFirst ? definition + usage : usage + definition);
+        SCOPED_TRACE(text);
+        One m(text);
+        EXPECT_TRUE(m.ws.unresolvedReferences().empty()) << linesAndNames(m.ws).front();
+        const auto origin = ownedBy<SysMLv2::Entities::PerformActionUsage>(m.ws, "M");
+        const auto user = ownedBy<SysMLv2::Entities::PerformActionUsage>(m.ws, "m");
+        ASSERT_TRUE(origin && user && user->ownedReferenceSubsetting());
+        EXPECT_EQ((*user->ownedReferenceSubsetting())->referencedFeature(), as<KerML::Entities::Feature>(origin));
+    }
+}
+
+TEST(ShortFormNames, FramedConcernNamesTheConcernUsage) {
+    expectShortFormNamesItsUsage<SysMLv2::Entities::ConcernUsage>(
+        "package L { concern c; } requirement def R { frame L::c; } requirement r : R { frame c; }", "R", "r");
+}
+
+TEST(ShortFormNames, RenderedRenderingNamesTheRenderingUsage) {
+    expectShortFormNamesItsUsage<SysMLv2::Entities::RenderingUsage>(
+        "package L { rendering v; } view def W { render L::v; } view w : W { render v; }", "W", "w");
+}
+
+TEST(ShortFormNames, ExhibitedStateNamesTheExhibitUsage) {
+    expectShortFormNamesItsUsage<SysMLv2::Entities::ExhibitStateUsage>(
+        "package L { state s; } part def M { exhibit L::s; } part m : M { exhibit s; }", "M", "m");
+}
+
+TEST(ShortFormNames, IncludedUseCaseNamesTheIncludeUsage) {
+    expectShortFormNamesItsUsage<SysMLv2::Entities::IncludeUseCaseUsage>(
+        "package L { use case u; } part def M { include L::u; } part m : M { include u; }", "M", "m");
+}
+
+// (the declared action of the body and the perform usage that references it have the same name: the name means the action)
+TEST(ShortFormNames, AUsageDoesNotHideTheReferencedFeatureOfTheSameBody) {
+    One m("part def M { action a; perform a; action x :> a; } part y { action z :> M::a; }");
+    EXPECT_TRUE(m.ws.unresolvedReferences().empty()) << linesAndNames(m.ws).front();
+    std::shared_ptr<KerML::Entities::Element> action;
+    for (const auto& element : m.ws.elements(0)) {
+        if (element->declaredName() == "a" && as<SysMLv2::Entities::ActionUsage>(element)) action = element;
+    }
+    ASSERT_NE(action, nullptr);
+    int count = 0;
+    for (const auto& element : m.ws.elements(0)) {
+        const auto subsetting = as<KerML::Entities::Subsetting>(element);
+        if (!subsetting || !subsetting->owningRelatedElement()) continue;
+        const auto owner = subsetting->owningRelatedElement();
+        if (owner->declaredName() != "x" && owner->declaredName() != "z" && !as<SysMLv2::Entities::PerformActionUsage>(owner)) continue;
+        ++count;
+        EXPECT_EQ(subsetting->general(), std::static_pointer_cast<KerML::Entities::Type>(as<KerML::Entities::Feature>(action)))
+            << owner->getType() << " " << owner->declaredName().value_or("");
+    }
+    EXPECT_EQ(count, 3);
+}
+
+TEST(ShortFormNames, AShortFormOfAReplacedSourceIsResolvedAgain) {
+    Workspace ws;
+    ws.addText("package Acts { action a; action b; }", "acts.sysml");
+    const auto text = [](const std::string& name) {
+        return "package U { part def M { perform Acts::" + name + "; } part m : M { perform " + name + "; } }";
+    };
+    const size_t user = ws.addText(text("a"), "user.sysml");
+    ws.resolve();
+    for (const std::string name : {"a", "b", "a"}) {
+        SCOPED_TRACE(name);
+        ws.replaceSource(user, text(name));
+        ws.resolve();
+        EXPECT_TRUE(ws.unresolvedReferences().empty()) << linesAndNames(ws).front();
+        std::vector<std::shared_ptr<SysMLv2::Entities::PerformActionUsage>> performs;
+        for (const auto& element : ws.elements(user)) {
+            if (auto perform = as<SysMLv2::Entities::PerformActionUsage>(element)) performs.push_back(perform);
+        }
+        ASSERT_EQ(performs.size(), 2u);
+        ASSERT_TRUE(performs[1]->ownedReferenceSubsetting());
+        EXPECT_EQ((*performs[1]->ownedReferenceSubsetting())->referencedFeature(), as<KerML::Entities::Feature>(performs[0]));
+    }
+}
+
+// (the effective name and the effective short name are those of the naming feature: the usage is found by both, also when its text writes only one)
+TEST(ShortFormNames, AUsageNamedByItsReferenceHasTheNameAndTheShortNameOfTheReferencedFeature) {
+    const std::string chain = "package A { part p { action <x> a; } } ";
+    for (const std::string& text : {chain + "part def M { perform A::p.x; } part m : M { perform a; }",
+                                    chain + "part def M { perform A::p.a; } part m : M { perform x; }",
+                                    chain + "part m : M { perform a; } part def M { perform A::p.x; }",
+                                    std::string("package A { action <x> a; } part def M { perform A::x; } part m : M { perform a; }")}) {
+        expectShortFormNamesItsUsage<SysMLv2::Entities::PerformActionUsage>(text, "M", "m");
+    }
+}
+
+TEST(ShortFormNames, AnImportFindsAUsageNamedByItsReferenceByTheNameThatIsNotWritten) {
+    const std::string text = "package A { part p { action <x> a; } } part def M { perform A::p.x; } package Q { private import M::a; }";
+    One m(text);
+    EXPECT_TRUE(m.ws.unresolvedReferences().empty()) << linesAndNames(m.ws).front();
+    const auto origin = ownedBy<SysMLv2::Entities::PerformActionUsage>(m.ws, "M");
+    std::shared_ptr<KerML::Entities::MembershipImport> import;
+    for (const auto& element : m.ws.elements(0)) {
+        if (const auto typed = as<KerML::Entities::MembershipImport>(element)) import = typed;
+    }
+    ASSERT_TRUE(origin && import && import->importedMembership());
+    EXPECT_EQ(import->importedMembership()->memberElement(), std::static_pointer_cast<KerML::Entities::Element>(origin));
+}
+
+// (the same holds for the name of a redefinition: here the text writes the short name, then the name)
+TEST(ShortFormNames, ARedefinitionWithoutANameHasTheNameAndTheShortNameOfTheRedefinedFeature) {
+    const std::string definitions = "part def B { part <s> long; } ";
+    for (const auto& [written, used] : {std::pair<std::string, std::string>{"s", "long"}, {"long", "s"}}) {
+        const std::string text = definitions + "part def C :> B { part :>> " + written + "; } part c : C { part d :> " + used + "; }";
+        SCOPED_TRACE(text);
+        One m(text);
+        EXPECT_TRUE(m.ws.unresolvedReferences().empty()) << linesAndNames(m.ws).front();
+        const auto origin = ownedBy<SysMLv2::Entities::PartUsage>(m.ws, "C");
+        ASSERT_TRUE(origin);
+        std::shared_ptr<KerML::Entities::Subsetting> subsetting;
+        for (const auto& element : m.ws.elements(0)) {
+            const auto typed = as<KerML::Entities::Subsetting>(element);
+            if (typed && typed->owningRelatedElement() && typed->owningRelatedElement()->declaredName() == "d") subsetting = typed;
+        }
+        ASSERT_TRUE(subsetting);
+        EXPECT_EQ(subsetting->general(), std::static_pointer_cast<KerML::Entities::Type>(origin));
+    }
+}
+
+/// The usage of @p origin redefines a `z` and is known by the name of the referenced feature: @p user finds it by that name, and
+/// `k :> z` in @p other does not find it.
+template <class T, class U>
+void expectTheReferenceNamesARedefiningUsage(const std::string& definitions, const std::string& definition, const std::string& usage,
+                                             const std::string& origin, const std::string& user) {
+    for (const bool definitionFirst : {true, false}) {
+        const std::string text = definitions + (definitionFirst ? definition + usage : usage + definition);
+        SCOPED_TRACE(text);
+        One m(text);
+        EXPECT_TRUE(m.ws.unresolvedReferences().empty()) << linesAndNames(m.ws).front();
+        const auto named = ownedBy<T>(m.ws, origin);
+        const auto referencing = ownedBy<U>(m.ws, user);
+        ASSERT_TRUE(named && referencing && referencing->ownedReferenceSubsetting());
+        EXPECT_EQ((*referencing->ownedReferenceSubsetting())->referencedFeature().get(), static_cast<KerML::Entities::Feature*>(named.get()));
+        int others = 0;
+        for (const auto& element : m.ws.elements(0)) {
+            const auto subsetting = as<KerML::Entities::Subsetting>(element);
+            if (!subsetting || !subsetting->owningRelatedElement() || subsetting->owningRelatedElement()->declaredName() != "k") continue;
+            ++others;
+            EXPECT_NE(subsetting->general().get(), static_cast<KerML::Entities::Type*>(named.get()));
+        }
+        EXPECT_EQ(others, 1);
+    }
+}
+
+TEST(ShortFormNames, TheReferenceNamesAVariantThatAlsoRedefines) {
+    expectTheReferenceNamesARedefiningUsage<SysMLv2::Entities::ReferenceUsage, SysMLv2::Entities::EventOccurrenceUsage>(
+        "part def V { part z; } package L { part c; } ", "variation part def X :> V { variant L::c :>> z; } ",
+        "part y { event X::c; } part n : X { part k :> z; } ", "X", "y");
+}
+
+TEST(ShortFormNames, TheReferenceNamesARequiredConstraintThatAlsoRedefines) {
+    expectTheReferenceNamesARedefiningUsage<SysMLv2::Entities::ConstraintUsage, SysMLv2::Entities::ConstraintUsage>(
+        "constraint z; package L { constraint c; } requirement def B { require constraint z; } ",
+        "requirement def R :> B { require L::c :>> z; } ", "requirement r : R { require c; } requirement n : R { constraint k :> z; } ",
+        "R", "r");
+}
+
+TEST(ShortFormNames, TheReferenceNamesARenderedRenderingThatAlsoRedefines) {
+    expectTheReferenceNamesARedefiningUsage<SysMLv2::Entities::RenderingUsage, SysMLv2::Entities::RenderingUsage>(
+        "rendering z; package L { rendering v; } view def B { rendering z; } ", "view def W :> B { render L::v :>> z; } ",
+        "view w : W { render v; } view n : W { rendering k :> z; } ", "W", "w");
+}

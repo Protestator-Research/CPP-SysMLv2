@@ -1,0 +1,10 @@
+// rows: construct:annotation-on-relationship, edge:annotation-link, edge:binary-dependency, edge:import
+// follows: textual notation 7.3.2 (dependency body) and 7.5.3 (import body)
+Comment Note in (dependency _: Package2 -> Package1) about (dependency _: Package2 -> Package1)
+Comment _ in (import of Package2) about (import of Package2)
+Documentation _ in (dependency dep: Package1 -> Package2) about (dependency dep: Package1 -> Package2)
+Package Package1
+Package Package2
+dependency _: Package2 -> Package1
+dependency dep: Package1 -> Package2
+import Package1 membership Package2 private

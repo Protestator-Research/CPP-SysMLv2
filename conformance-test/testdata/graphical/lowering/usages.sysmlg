@@ -1,0 +1,16 @@
+// rows: node:attribute, node:enumeration, node:item, node:item-ref, node:part, node:part-ref, construct:ref-already-written
+// follows: Tables 5, 8, 9, usage rows; Table 4, row 'Name Compartment - Usage'
+diagram general-view {
+    attribute-def d1 { «attribute def» A1 }
+    enumeration-def d2 { «enum def» E1 }
+    item-def d3 { «item def» I1 }
+    part-def d4 { «part def» P1 }
+    attribute n1 { «attribute» attribute1 : A1 }
+    enumeration n2 { «enum» enum1 : E1 }
+    item n3 { «item» item1 : I1 }
+    item-ref n4 { «item» item2 : I1 }
+    part n5 { «part» <'p#2'> part1 : P1 }
+    part-ref n6 { «part» part2 : P1 }
+    part-ref n7 { «ref part» part3 : P1 }
+    part-ref n8 { «abstract individual part» part4 : P1 }
+}

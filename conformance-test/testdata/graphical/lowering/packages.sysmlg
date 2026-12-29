@@ -1,0 +1,16 @@
+// rows: node:package-with-name-inside, node:package-with-name-in-tab, compartment:general-compartment, construct:unnamed-with-textual-form
+// follows: Table 3, rows 'Package (name in body)', 'Package (name in tab)', 'Package with owned members'
+diagram general-view {
+    package-with-name-inside p1 { Package1 }
+    package-with-name-in-tab p2 {
+        <p3> Package3
+        general-view {
+            package-with-name-inside n1 { Package4 }
+        }
+        general-compartment {
+            part-def n2 { «part def» Part2 }
+            part n3 { «part» part2 : Part2 }
+        }
+    }
+    package-with-name-inside p4 { }
+}

@@ -1,0 +1,26 @@
+// Part definition, part, part reference, parts compartment, directed features compartment and a general compartment.
+diagram general-view {
+    part-def d1 {
+        «part def» Car
+        parts-compartment {
+            engine : Engine;
+            / wheels : Wheel [4];
+            ...
+        }
+        directed-features-compartment {
+            in fuel : Fuel;
+            out ref exhaust : Gas;
+            ^ inout attribute torque : Real;
+            in part driver : Person;
+            …
+        }
+        general-compartment {
+            part n1 { «part» inner : Engine }
+        }
+    }
+    part p1 layout (1, 2, 3, 4) {
+        «individual part» car1 : Car
+        parts-compartment { }
+    }
+    part-ref p2 { «ref part» trailer : Trailer }
+}

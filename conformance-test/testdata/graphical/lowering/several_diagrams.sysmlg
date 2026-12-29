@@ -1,0 +1,9 @@
+// rows: construct:several-diagrams, edge:subclassification
+// follows: all diagrams of a file are one text; an edge may relate nodes of two diagrams
+diagram one general-view {
+    part-def n1 { «part def» A }
+}
+diagram two general-view {
+    part-def n2 { «part def» B }
+    subclassification e1 (n2 -> n1)
+}

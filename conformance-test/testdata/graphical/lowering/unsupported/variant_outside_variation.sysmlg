@@ -1,0 +1,8 @@
+// expect: 6 construct:variant-outside-variation
+// reason: variants belong to a variation
+diagram general-view {
+    part-def n1 {
+        «part def» V
+        variants-compartment { part p; }
+    }
+}

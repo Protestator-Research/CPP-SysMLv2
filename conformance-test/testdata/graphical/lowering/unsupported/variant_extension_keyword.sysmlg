@@ -1,0 +1,20 @@
+// expect: 11 construct:variant-extension-keyword
+// expect: 13 construct:variant-extension-keyword
+// expect: 14 construct:variant-extension-keyword
+// reason: variant #m x; is rejected
+diagram general-view {
+    package-with-name-in-tab p {
+        P
+        general-view {
+            part-def n1 {
+                «variation part def» V
+                variants-compartment { #m x; }
+                general-compartment {
+                    extended-usage n2 { «#m» y }
+                    extended-usage n3 { «ref #m» z }
+                }
+            }
+        }
+        members-compartment { metadata def m; }
+    }
+}

@@ -3138,4 +3138,295 @@ TEST(XmiExportReferents, AWrittenPilotFileKeepsItsMembershipsAndGetsNoSecondOne)
 }
 
 
+// ---------------------------------------------------------------------------------------------------------------------
+// The imported membership of an element import
+// ---------------------------------------------------------------------------------------------------------------------
+
+std::shared_ptr<K::MembershipImport> onlyMembershipImport(const std::vector<ElementPtr>& elements) {
+    std::shared_ptr<K::MembershipImport> result;
+    for (const auto& element : elements) {
+        if (const auto import = std::dynamic_pointer_cast<K::MembershipImport>(element)) {
+            EXPECT_EQ(result, nullptr);
+            result = import;
+        }
+    }
+    return result;
+}
+
+// The start tag of the MembershipImport of the file.
+std::string membershipImportTag(const std::string& xml) {
+    for (const auto& tag : startTags(xml)) {
+        if (attributeOf(tag, "xsi:type") == "sysml:MembershipImport") return tag;
+    }
+    return {};
+}
+
+void expectImportRoundTrip(const std::string& text, SourceLanguage language, const std::string& name) {
+    SCOPED_TRACE(text);
+    Workspace workspace;
+    const size_t source = workspace.addText(text, name, language);
+    workspace.resolve();
+    ASSERT_TRUE(workspace.unresolvedReferences().empty());
+    TempDir directory;
+    const fs::path file = directory.path() / (name + "x");
+    const Errors errors = workspace.writeXmi(source, file.string());
+    EXPECT_TRUE(errors.empty()) << allErrors(errors);
+    const std::string xml = ConformanceTest::readFile(file);
+    EXPECT_FALSE(attributeOf(membershipImportTag(xml), "importedMembership").empty()) << xml;
+
+    Workspace again;
+    const size_t read = again.addFile(file.string());
+    again.resolve();
+    EXPECT_TRUE(again.errors(read).empty()) << allErrors(again.errors(read));
+    EXPECT_TRUE(again.unresolvedReferences().empty());
+    const auto import = onlyMembershipImport(again.elements(read));
+    ASSERT_NE(import, nullptr);
+    ASSERT_NE(import->importedMembership(), nullptr);
+    const auto target = ConformanceTest::named<K::Type>(again.elements(read), "A");
+    ASSERT_NE(target, nullptr);
+    EXPECT_EQ(import->importedMembership()->memberElement(), target);
+}
+
+TEST(XmiExportImportedMembership, AnElementImportIsWrittenAndReadAgain) {
+    expectImportRoundTrip("package P { part def A; } package Q { import P::A; import P::*; }", SourceLanguage::SysML, "m.sysml");
+    expectImportRoundTrip("package P { class A; } package Q { import P::A; }", SourceLanguage::KerML, "m.kerml");
+}
+
+TEST(XmiExportImportedMembership, AnAliasImportIsWrittenAsTheAliasAndReadAgain) {
+    const std::string text = "package P { part def A; alias B for A; } package Q { import P::B; }";
+    expectImportRoundTrip(text, SourceLanguage::SysML, "m.sysml");
+    expectImportRoundTrip("package P { class A; alias B for A; } package Q { import P::B; }", SourceLanguage::KerML, "m.kerml");
+
+    Workspace workspace;
+    const size_t source = workspace.addText(text, "m.sysml", SourceLanguage::SysML);
+    workspace.resolve();
+    TempDir directory;
+    const fs::path file = directory.path() / "m.sysmlx";
+    EXPECT_TRUE(workspace.writeXmi(source, file.string()).empty());
+    Workspace again;
+    const size_t read = again.addFile(file.string());
+    again.resolve();
+    const auto import = onlyMembershipImport(again.elements(read));
+    ASSERT_NE(import, nullptr);
+    ASSERT_NE(import->importedMembership(), nullptr);
+    EXPECT_EQ(import->importedMembership()->memberName().value_or(""), "B");
+}
+
+TEST(XmiExportImportedMembership, AnImportOfAnElementOfAnotherSourceIsAnHref) {
+    for (const char* declarations : {"package P { part def A; }", "package P { part def T; alias A for T; }"}) {
+        SCOPED_TRACE(declarations);
+        Workspace workspace;
+        workspace.addText(declarations, "base.sysml", SourceLanguage::SysML);
+        const size_t source = workspace.addText("package Q { import P::A; }", "model.sysml", SourceLanguage::SysML);
+        workspace.resolve();
+        ASSERT_TRUE(workspace.unresolvedReferences().empty());
+        TempDir directory;
+        const Errors errors = workspace.exportXmi(directory.path().string());
+        EXPECT_TRUE(errors.empty()) << allErrors(errors);
+        const std::string xml = ConformanceTest::readFile(directory.path() / "model.sysmlx");
+        EXPECT_NE(xml.find("<importedMembership "), std::string::npos) << xml;
+        EXPECT_NE(xml.find("base.sysmlx#"), std::string::npos) << xml;
+
+        Workspace again;
+        EXPECT_EQ(again.loadLibrary(directory.path().string()), 2u);
+        again.resolve();
+        EXPECT_TRUE(again.errors().empty()) << allErrors(again.errors());
+        EXPECT_TRUE(again.unresolvedReferences().empty());
+        const auto import = onlyMembershipImport(again.elements());
+        ASSERT_NE(import, nullptr);
+        ASSERT_NE(import->importedMembership(), nullptr);
+        ASSERT_NE(import->importedMembership()->memberElement(), nullptr);
+        EXPECT_FALSE(SysMLv2::Files::isUnresolved(import->importedMembership()->memberElement()));
+    }
+}
+
+TEST(XmiExportImportedMembership, AnImportOfAnUnknownNameIsAWarningAndThePropertyIsOmitted) {
+    Workspace workspace;
+    const size_t source = workspace.addText("package P { part def A; } package Q { import P::Missing; }", "m.sysml", SourceLanguage::SysML);
+    workspace.resolve();
+    TempDir directory;
+    const fs::path file = directory.path() / "m.sysmlx";
+    const Errors errors = workspace.writeXmi(source, file.string());
+    ASSERT_EQ(errors.size(), 1u) << allErrors(errors);
+    EXPECT_EQ(errors.front()->errorType(), ErrorType::WARNING) << describe(errors.front());
+    EXPECT_NE(errors.front()->description().find("'importedMembership'"), std::string::npos) << describe(errors.front());
+    const std::string xml = ConformanceTest::readFile(file);
+    EXPECT_FALSE(membershipImportTag(xml).empty());
+    EXPECT_EQ(xml.find("importedMembership"), std::string::npos) << xml;
+}
+
+
 }  // namespace
+
+// The body of a relationship owns its annotating elements through an Annotation (KerML 8.2.3.3: OwnedAnnotation in RelationshipBody),
+// which annotates the relationship. Without it the XMI cannot hold them.
+namespace {
+
+/// "<body>@<metaclass of the owner>" of every annotating element that an Annotation of its owning relationship holds.
+std::vector<std::string> relationshipAnnotations(const Workspace& workspace, size_t source) {
+    std::vector<std::string> result;
+    for (const auto& element : workspace.elements(source)) {
+        const auto comment = std::dynamic_pointer_cast<K::Comment>(element);
+        if (!comment) continue;
+        const auto annotation = std::dynamic_pointer_cast<K::Annotation>(comment->owningRelationship());
+        const auto owner = comment->owner();
+        const bool complete = annotation && owner && annotation->owningRelatedElement() == owner && annotation->annotatedElement() == owner;
+        if (const auto documentation = std::dynamic_pointer_cast<K::Documentation>(element)) {
+            EXPECT_EQ(documentation->documentedElement(), owner) << comment->body();
+        }
+        result.push_back(comment->body() + "@" + (owner ? owner->getType() : std::string()) + (complete ? "" : " without annotation"));
+    }
+    std::sort(result.begin(), result.end());
+    return result;
+}
+
+void expectAnnotationsSurviveTheRoundTrip(const std::string& text, SourceLanguage language, const std::vector<std::string>& expected) {
+    Workspace workspace;
+    const size_t source = workspace.addText(text, language == SourceLanguage::KerML ? "m.kerml" : "m.sysml", language);
+    workspace.resolve();
+    EXPECT_EQ(relationshipAnnotations(workspace, source), expected);
+    TempDir directory;
+    const fs::path file = directory.path() / (language == SourceLanguage::KerML ? "m.kermlx" : "m.sysmlx");
+    const Errors errors = workspace.writeXmi(source, file.string());
+    EXPECT_TRUE(errors.empty()) << allErrors(errors);
+    Workspace again;
+    const size_t read = again.addFile(file.string());
+    again.resolve();
+    EXPECT_EQ(relationshipAnnotations(again, read), expected);
+}
+
+}  // namespace
+
+TEST(XmiExportRelationshipBody, AnnotationsOfDependenciesAndImportsAreWritten) {
+    expectAnnotationsSurviveTheRoundTrip(
+        "package P { part def a; part def b; dependency d from a to b { doc /* x */ } dependency e from a to b { /* c */ } }\n"
+        "package Q { private import P::a { doc /* q */ } private import P::* { /* z */ } }",
+        SourceLanguage::SysML,
+        {"/* c */@Dependency", "/* q */@MembershipImport", "/* x */@Dependency", "/* z */@NamespaceImport"});
+}
+
+// (the KerML listener creates no documentation in such a body; a comment it does create)
+TEST(XmiExportRelationshipBody, CommentsOfKerMLImportsAreWritten) {
+    expectAnnotationsSurviveTheRoundTrip("package P { class A; } package Q { private import P::A { /* q */ } private import P::* { /* z */ } }",
+        SourceLanguage::KerML, {"/* q */@MembershipImport", "/* z */@NamespaceImport"});
+}
+
+// (in memory only: the KerML listener lists a dependency twice, so that the writer writes it and its body twice)
+TEST(XmiExportRelationshipBody, ACommentOfAKerMLDependencyIsOwnedThroughAnAnnotation) {
+    Workspace workspace;
+    const size_t source = workspace.addText("package P { class A; class B; dependency d from A to B { /* c */ } }", "m.kerml", SourceLanguage::KerML);
+    workspace.resolve();
+    EXPECT_EQ(relationshipAnnotations(workspace, source), std::vector<std::string>{"/* c */@Dependency"});
+}
+
+// (`part :>> x;` is known by the name of the redefined feature: an import of that name imports the membership that owns it, no alias)
+TEST(XmiExportImportedMembership, AnImportByTheNameOfARedefiningFeatureImportsItsOwningMembership) {
+    for (const SourceLanguage language : {SourceLanguage::SysML, SourceLanguage::KerML}) {
+        const bool kerml = language == SourceLanguage::KerML;
+        SCOPED_TRACE(kerml ? "KerML" : "SysML");
+        Workspace workspace;
+        const size_t source = workspace.addText(
+            kerml ? "package P { class V { feature x; } class W specializes V { feature :>> x; } } package Q { private import P::W::x; }"
+                  : "package P { part def V { part x; } part def W :> V { part :>> x; } } package Q { import P::W::x; }",
+            kerml ? "m.kerml" : "m.sysml", language);
+        workspace.resolve();
+        const auto import = onlyMembershipImport(workspace.elements(source));
+        ASSERT_NE(import, nullptr);
+        ASSERT_NE(import->importedMembership(), nullptr);
+        const auto member = import->importedMembership()->memberElement();
+        ASSERT_NE(member, nullptr);
+        EXPECT_FALSE(SysMLv2::Files::isUnresolved(member));
+        EXPECT_EQ(std::static_pointer_cast<K::Membership>(member->owningMembership()), import->importedMembership());
+        TempDir directory;
+        const Errors errors = workspace.writeXmi(source, (directory.path() / (kerml ? "m.kermlx" : "m.sysmlx")).string());
+        EXPECT_TRUE(errors.empty()) << allErrors(errors);
+    }
+}
+
+// The members of a metadata annotation in the body of a relationship are written with it.
+TEST(XmiExportRelationshipBody, TheValuesOfAMetadataAnnotationAreWritten) {
+    for (const char* text : {"package P { metadata def T { attribute x; } part def a; part def b; dependency d from a to b { @T { x = 1; } } }",
+                             "package P { metadata def T { attribute x; } part def A; } package Q { private import P::A { @P::T { x = 1; } } }"}) {
+        SCOPED_TRACE(text);
+        Workspace workspace;
+        const size_t source = workspace.addText(text, "m.sysml", SourceLanguage::SysML);
+        workspace.resolve();
+        TempDir directory;
+        const fs::path file = directory.path() / "m.sysmlx";
+        const Errors errors = workspace.writeXmi(source, file.string());
+        EXPECT_TRUE(errors.empty()) << allErrors(errors);
+        Workspace again;
+        const size_t read = again.addFile(file.string());
+        again.resolve();
+        size_t values = 0;
+        for (const auto& element : again.elements(read)) {
+            const auto value = std::dynamic_pointer_cast<K::FeatureValue>(element);
+            if (!value) continue;
+            ++values;
+            const auto member = value->owner();
+            ASSERT_TRUE(member && member->owner());
+            EXPECT_NE(std::dynamic_pointer_cast<SysMLv2::Entities::MetadataUsage>(member->owner()), nullptr);
+        }
+        EXPECT_EQ(values, 1u);
+    }
+}
+
+// (`perform A::a;` is known by the name of the performed action: an import of that name imports the membership that owns it)
+TEST(XmiExportImportedMembership, AnImportByTheNameOfAUsageNamedByItsReferenceImportsItsOwningMembership) {
+    for (const char* text : {"package A { action a; } part def M { perform A::a; } package Q { private import M::a; }",
+                             "package A { part p { action a; } } part def M { perform A::p.a; } package Q { private import M::a; }",
+                             "package A { action a; } part def N { perform A::a; } part def M { perform N::a; } package Q { private import M::a; }",
+                             "package A { action 'x y'; } part def M { perform A::'x y'; } package Q { private import M::'x y'; }"}) {
+        SCOPED_TRACE(text);
+        Workspace workspace;
+        const size_t source = workspace.addText(text, "m.sysml", SourceLanguage::SysML);
+        workspace.resolve();
+        const auto import = onlyMembershipImport(workspace.elements(source));
+        ASSERT_NE(import, nullptr);
+        ASSERT_NE(import->importedMembership(), nullptr);
+        const auto member = import->importedMembership()->memberElement();
+        ASSERT_NE(member, nullptr);
+        EXPECT_FALSE(SysMLv2::Files::isUnresolved(member));
+        EXPECT_NE(std::dynamic_pointer_cast<SysMLv2::Entities::PerformActionUsage>(member), nullptr);
+        EXPECT_EQ(std::static_pointer_cast<K::Membership>(member->owningMembership()), import->importedMembership());
+        ASSERT_NE(member->owner(), nullptr);
+        EXPECT_EQ(member->owner()->declaredName().value_or(""), "M");
+        TempDir directory;
+        const Errors errors = workspace.writeXmi(source, (directory.path() / "m.sysmlx").string());
+        EXPECT_TRUE(errors.empty()) << allErrors(errors);
+    }
+}
+
+TEST(XmiExportImportedMembership, AnImportOfAnAliasOfAUsageNamedByItsReferenceImportsTheAlias) {
+    Workspace workspace;
+    const size_t source = workspace.addText(
+        "package A { action a; } part def M { perform A::a; } package P { alias B for M::a; } package Q { private import P::B; }",
+        "m.sysml", SourceLanguage::SysML);
+    workspace.resolve();
+    const auto import = onlyMembershipImport(workspace.elements(source));
+    ASSERT_NE(import, nullptr);
+    ASSERT_NE(import->importedMembership(), nullptr);
+    EXPECT_EQ(std::dynamic_pointer_cast<K::OwningMembership>(import->importedMembership()), nullptr);
+}
+
+// (an import by the name of an alias imports the alias, also where no later pass over the aliases sets the membership again: the
+// import names the alias unqualified, or through a re-export)
+TEST(XmiExportImportedMembership, AnImportThatFindsAnAliasOfAUsageNamedByItsReferenceDoesNotImportTheOwningMembership) {
+    for (const char* text : {"package A { action a; } part def M { perform A::a; } package P { alias B for M::a; package Q { private import B; } }",
+                             "package A { action a; } part def M { perform A::a; } package P { alias B for M::a; } package R { public import P::*; } package Q { private import R::B; }"}) {
+        SCOPED_TRACE(text);
+        Workspace workspace;
+        const size_t source = workspace.addText(text, "m.sysml", SourceLanguage::SysML);
+        workspace.resolve();
+        EXPECT_TRUE(workspace.unresolvedReferences().empty());
+        std::shared_ptr<SysMLv2::Entities::PerformActionUsage> perform;
+        for (const auto& element : workspace.elements(source)) {
+            if (const auto typed = std::dynamic_pointer_cast<SysMLv2::Entities::PerformActionUsage>(element)) perform = typed;
+        }
+        ASSERT_TRUE(perform && perform->owningMembership());
+        const auto import = onlyMembershipImport(workspace.elements(source));
+        ASSERT_NE(import, nullptr);
+        ASSERT_NE(import->importedMembership(), nullptr);
+        EXPECT_NE(import->importedMembership(), std::static_pointer_cast<K::Membership>(perform->owningMembership()));
+    }
+}

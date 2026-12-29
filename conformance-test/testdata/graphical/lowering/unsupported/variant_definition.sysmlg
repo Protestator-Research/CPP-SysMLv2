@@ -1,0 +1,8 @@
+// expect: 6 construct:variant-definition
+// reason: a variant is a usage
+diagram general-view {
+    part-def n1 {
+        «variation part def» V
+        variants-compartment { part def X; }
+    }
+}

@@ -1,0 +1,9 @@
+// A KerML keyword is no name of a connector end: the textual parser rejects this text, so the graphical one does too.
+diagram general-view {
+    package-with-name-in-tab p1 {
+        P
+        members-compartment {
+            connect type ::> x to y;
+        }
+    }
+}

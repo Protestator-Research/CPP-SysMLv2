@@ -1,0 +1,13 @@
+// rows: node:attribute-def, node:enumeration-def, node:item-def, node:part-def
+// follows: Table 4, rows 'Name Compartment - Definition ...'; Tables 5, 6, 8, 9, definition rows
+AttributeDefinition AttributeDef1
+EnumerationDefinition EnumerationDef1
+ItemDefinition ItemDef1
+PartDefinition PartDef1
+PartDefinition PartDef2
+PartDefinition PartDef3
+abstract EnumerationDef1
+abstract PartDef1
+abstract PartDef3
+short PartDef2 PD2
+variation PartDef3

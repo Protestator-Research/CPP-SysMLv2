@@ -1,0 +1,16 @@
+// rows: construct:alias-qualified, construct:alias-unqualified
+// follows: Table 4, rows 'Name Compartment - Definition' and '- Usage (abstract)'
+Package P
+Package Q
+Package R
+PartDefinition PartDef1
+PartDefinition R::PartDef3
+PartUsage part1
+abstract part1
+alias P::PartDefAlias1 for PartDef1
+alias P::partAlias1 for part1
+alias Q::PartDefAlias2 for PartDef1
+alias Q::partAlias2 for part1
+alias R::PartDefAlias3 for R::PartDef3
+referential part1
+typing part1 -> PartDef1

@@ -1,0 +1,14 @@
+// rows: construct:qualified-end-name, edge:subsetting, edge:definition, edge:binary-dependency
+// follows: names are written as declared (quotes included); words that are keywords of the format are names like any other
+PartDefinition My Part
+PartDefinition definition
+PartDefinition layout
+PartUsage element
+PartUsage subsetting
+dependency a b: My Part -> definition
+referential element
+referential subsetting
+subclassification layout -> My Part
+subsetting element -> subsetting
+typing element -> layout
+typing subsetting -> definition

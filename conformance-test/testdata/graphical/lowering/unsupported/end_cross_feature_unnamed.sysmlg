@@ -1,0 +1,9 @@
+// expect: 7 construct:end-cross-feature-unnamed
+// reason: the name belongs to the cross feature, the feature itself is unnamed
+diagram general-view {
+    part-def n0 { «part def» B }
+    part-def n1 {
+        «part def» V
+        attributes-compartment { end a : B; }
+    }
+}

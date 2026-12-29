@@ -1036,5 +1036,7 @@ private:
     std::unordered_set<size_t> ChainsWarned;
     /// For parents with many children: the index of the child after the one that was found last (see enterEveryRule()).
     std::unordered_map<const antlr4::ParserRuleContext*, size_t> ChildHints;
+    /// The member prefix that was walked last (see enterNamespace_import()).
+    KerMLParser::Member_prefixContext* LastMemberPrefix = nullptr;
 };
 

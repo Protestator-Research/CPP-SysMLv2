@@ -1,0 +1,8 @@
+// expect: 7 construct:unnamed-edge-end
+// reason: an unnamed element cannot be referenced
+diagram general-view {
+    part-def n1 { «part def» A }
+    part n2 { «part» : A }
+    part n3 { «part» b }
+    subsetting e1 (n3 -> n2)
+}

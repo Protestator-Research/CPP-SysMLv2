@@ -1,0 +1,15 @@
+// rows: node:documentation-node, annotation:documentation, edge:annotation-link
+// follows: Table 2, rows 'Documentation' and 'Annotation-Documentation'
+diagram general-view {
+    part-def d0 { «part def» Part1 }
+    part n1 {
+        «part» part1 : Part1
+        attributes-compartment { a; }
+    }
+    documentation-node d1 { «doc» /* documentation-text */ }
+    documentation-node d2 { «doc» Document1 /* This is documentation. */ }
+    documentation-node d3 { «doc» locale "fr_BE" /* Ceci n'est pas une pipe. */ }
+    annotation-link l1 (d1 -> n1)
+    annotation-link l2 (d2 -> n1)
+    annotation-link l3 (d3 -> d0)
+}

@@ -1,0 +1,13 @@
+// expect: 9 construct:directed-end-or-then
+// expect: 10 construct:directed-end-or-then
+// reason: an end or then element has no direction
+diagram general-view {
+    package-with-name-inside p { P }
+    part-def n1 {
+        «part def» V
+        directed-features-compartment {
+            in end part x;
+            in then part y;
+        }
+    }
+}

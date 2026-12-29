@@ -1,0 +1,66 @@
+// All four package symbols, all package compartments, and the membership and import relationships.
+diagram packaging general-view {
+    package-with-name-inside p1 { Library }
+    package-with-name-in-tab p2 layout (0, 0, 640.5, 480) {
+        Application
+        general-view {
+            part-def d1 { «part def» Wheel }
+            …
+        }
+        general-compartment {
+            part-def d2 { «part def» Axle }
+        }
+    }
+    package-with-name-in-tab p3 {
+        Catalogue
+        documentation-compartment { catalogueDoc /* The catalogue of parts. */ }
+        packages-compartment {
+            Wheels;
+            ^ Engines;
+            / Derived;
+            …
+        }
+        members-compartment {
+            part def Frame;
+            attribute def Mass :> Real;
+            part chassis : Frame { attribute weight : Mass; }
+            ^ part spare : Frame;
+            /* a comment as a member */
+            doc /* a documentation as a member */
+            …
+        }
+        relationships-compartment {
+            defines Library::Frame;
+            defined by Library::Frame;
+            specializes Base;
+            specialized by Derived;
+            connect to Other;
+            subsets parts;
+            subsetted by wheels;
+            performs drive;
+            performed by driver;
+            allocated Hardware;
+            allocated to Software;
+            satisfy requirement1;
+            ^ satisfied by Vehicle;
+            …
+        }
+    }
+    imported-package-with-name-inside p4 { ScalarValues }
+    imported-package-with-name-in-tab p5 {
+        ISQ
+        general-view {
+        }
+        packages-compartment {
+            Mechanics;
+        }
+    }
+
+    import i1 (p2 -> p1) { «import» }
+    top-level-import i2 (p2 -> p4) { «private import»* }
+    recursive-import i3 (p2 -> p5) { «public import»** }
+    part-def d3 { «part def» Hub }
+
+    owned-membership m1 (d3 -> p3)
+    unowned-membership m2 (d1 -> p1)
+}

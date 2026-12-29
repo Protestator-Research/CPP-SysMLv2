@@ -1,0 +1,33 @@
+// Attribute, enumeration and item nodes and their compartments.
+diagram general-view {
+    attribute-def a1 {
+        «attribute def» Temperature :> Real
+        attributes-compartment {
+            value : Real;
+            unit : String default = "K";
+        }
+    }
+    attribute a2 { «attribute» current : Temperature }
+    enumeration-def e1 {
+        «enum def» Colour
+        enums-compartment {
+            red;
+            green;
+            …
+        }
+    }
+    enumeration e2 { «enum» colour : Colour }
+    item-def i1 {
+        «item def» Cargo
+        items-compartment {
+            content : Cargo [*];
+            individual special : Cargo;
+            …
+        }
+    }
+    item i2 { «item» load : Cargo }
+    item-ref i3 {
+        «ref item» borrowed : Cargo
+        items-compartment { }
+    }
+}

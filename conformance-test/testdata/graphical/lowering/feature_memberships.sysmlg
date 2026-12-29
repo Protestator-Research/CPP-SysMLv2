@@ -1,0 +1,16 @@
+// rows: edge:composite-feature-membership, edge:noncomposite-feature-membership, construct:ref-already-written
+// follows: Table 4, rows 'Feature Membership (isComposite=true / false)'
+diagram general-view {
+    part-def d1 { «part def» Part1 }
+    part-def d2 { «part def» Part2 }
+    part-def d3 { «part def» PartDef1 }
+    part n1 { «part» part2 : Part2 [0..*] }
+    composite-feature-membership e1 (n1 -> d3)
+    part n2 { «part» part1 : Part1 [0..1] }
+    part n3 { «part» part3 : Part2 [0..*] }
+    noncomposite-feature-membership e2 (n3 -> n2)
+    part n4 { «ref part» part4 : Part2 }
+    noncomposite-feature-membership e3 (n4 -> n2)
+    part n5 { «abstract part» part5 : Part2 }
+    noncomposite-feature-membership e4 (n5 -> n2)
+}

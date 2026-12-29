@@ -1,0 +1,20 @@
+// rows: compartment:relationships-compartment, relationship:defined by, relationship:specializes, relationship:subsets, construct:repeated-relationship
+// follows: Table 4, row 'Relationships Compartment' (the forward names only)
+diagram general-view {
+    part-def n1 { «part def» PartDef1 }
+    part-def n2 {
+        «part def» PartDef2
+        relationships-compartment { specializes PartDef1; }
+    }
+    part n3 { «part» part1 : PartDef1 }
+    part n4 {
+        «part» part2
+        relationships-compartment {
+            defined   by PartDef2;
+            subsets part1;
+            subsets part1;
+        }
+    }
+    subclassification e1 (n2 -> n1)
+    definition e2 (n4 -> n2)
+}

@@ -1,0 +1,22 @@
+// rows: edge:annotation-link, annotation:comment, node:comment-without-keyword, node:comment-with-keyword
+// follows: Table 2, row 'Annotation'; an unnamed comment with one link is written in the body of the annotated element
+diagram general-view {
+    item n1 { «item» A }
+    part n2 { «part» B }
+    package-with-name-in-tab p1 {
+        P
+        general-view {
+            comment-with-keyword c1 { «comment» Comment1 /* One link. */ }
+            comment-with-keyword c2 { «comment» Comment2 /* Two links. */ }
+            comment-without-keyword c3 { /* Unnamed, one link. */ }
+            comment-with-keyword c4 { «comment» locale "en" /* Unnamed with locale. */ }
+        }
+    }
+    annotation-link l1 (c1 -> n1)
+    annotation-link l2 (c2 -> n1)
+    annotation-link l3 (c2 -> n2)
+    annotation-link l4 (c3 -> n1)
+    annotation-link l5 (c4 -> n2)
+    comment-with-keyword c5 { «comment» Comment3 /* About a comment. */ }
+    annotation-link l6 (c5 -> c1)
+}

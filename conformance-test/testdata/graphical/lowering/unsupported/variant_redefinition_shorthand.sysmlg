@@ -1,0 +1,12 @@
+// expect: 10 construct:variant-redefinition-shorthand
+// reason: variant :>> h = 4; is rejected
+diagram general-view {
+    part-def n0 {
+        «part def» Base
+        attributes-compartment { h; }
+    }
+    part-def n1 {
+        «variation part def» V :> Base
+        variants-compartment { :>> h = 4; }
+    }
+}

@@ -1,0 +1,8 @@
+// rows: node:comment-without-keyword, node:comment-with-keyword, annotation:comment, construct:unnamed-with-textual-form
+// follows: Table 2, rows 'Comment' (both)
+Comment Comment1 about _
+Comment P::Comment2 about P
+Comment P::_ about P
+Comment _ about _
+Comment _ about _
+Package P

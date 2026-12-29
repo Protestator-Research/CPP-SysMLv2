@@ -1,0 +1,9 @@
+// expect: 7 relationship:defines
+// reason: the entry states a relationship that belongs to the declaration of the named element
+diagram general-view {
+    part n1 { «part» u }
+    part-def n2 {
+        «part def» B
+        relationships-compartment { defines u; }
+    }
+}

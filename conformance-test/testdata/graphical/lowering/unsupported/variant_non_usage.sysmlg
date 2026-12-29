@@ -1,0 +1,12 @@
+// expect: 8 construct:variant-non-usage
+// expect: 9 construct:variant-non-usage
+// reason: annotations and packages cannot be variants
+diagram general-view {
+    part-def n1 {
+        «variation part def» V
+        variants-compartment {
+            comment C /* c */
+            package Q;
+        }
+    }
+}

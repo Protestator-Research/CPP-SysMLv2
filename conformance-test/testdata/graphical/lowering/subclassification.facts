@@ -1,0 +1,12 @@
+// rows: edge:subclassification, construct:specialization-append-definition
+// follows: Table 4, row 'Subclassification'
+PartDefinition Both
+PartDefinition Other
+PartDefinition Part2
+PartDefinition Part2S
+PartDefinition Part2T
+subclassification Both -> Other
+subclassification Both -> Part2
+subclassification Part2S -> Part2
+subclassification Part2T -> Other
+subclassification Part2T -> Part2

@@ -1,0 +1,9 @@
+// expect: 7 relationship:specialized by
+// reason: the entry states a relationship that belongs to the declaration of the named element
+diagram general-view {
+    part-def n1 { «part def» A }
+    part-def n2 {
+        «part def» B
+        relationships-compartment { specialized by A; }
+    }
+}

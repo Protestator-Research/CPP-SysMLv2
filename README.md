@@ -218,6 +218,131 @@ conan build ..
 echo '{"quelltext":"package P { part def A; part a : A; }"}' | ./out/sysmlv2check
 ```
 
+## Diagrams as text (`.sysmlg`)
+
+`.sysmlg` is a textual description of diagrams in the graphical notation of SysML v2. The standard defines what a diagram looks like, but no file format
+for it: **`.sysmlg` is specific to this project and not part of the OMG standard.** A node or edge is written with the keyword named like its symbol in the
+graphical BNF of the standard, containment is written by nesting in `{ }`, and the text inside nodes and compartments is the SysML v2 textual notation.
+
+```
+diagram general-view {
+    package-with-name-in-tab p1 {
+        VehicleModel
+        general-view {
+            part-def n1 layout (40, 30, 200, 120) {
+                «abstract part def» Vehicle
+                attributes-compartment {
+                    mass : ScalarValues::Real;
+                    ^ name : ScalarValues::String;
+                    …
+                }
+            }
+            part-def n2 { «part def» Car }
+            part-def n3 { «part def» Engine }
+            part n4 { «part» engine : Engine [1] }
+
+            subclassification e1 (n2 -> n1)
+            composite-feature-membership e2 (n4 -> n2)
+        }
+    }
+}
+```
+
+The library translates ("lowers") a diagram into SysML v2 text and reads that text like any other source. The diagram above becomes:
+
+```
+package VehicleModel {
+    abstract part def Vehicle {
+        attribute mass : ScalarValues::Real;
+    }
+    part def Car :> VehicleModel::Vehicle {
+        part engine : Engine [1];
+    }
+    part def Engine;
+}
+```
+
+Inherited entries (`^`), ellipses and `layout` produce nothing. As in any SysML v2 text, a name of the standard library only resolves if the library is
+loaded and the name is qualified, as `ScalarValues::Real` here, or imported.
+
+What to watch out for when writing a diagram:
+
+* An entry of a text compartment ends with `;`. In the members, variants and directed features compartments the entries are complete textual elements,
+  which bring their own `;` or body.
+* The ends of an edge are the identifiers written after the keywords (`n1`, `n2`), not the names of the elements. An identifier is used once per file.
+* Keywords with hyphens are single words, also inside SysML expressions: `annotation - link` is a subtraction, `annotation-link` is a syntax error.
+* Most unnamed elements have no textual form and are reported (`part def` without a name, for example); a usage with a type, `part : T`, works.
+* The three import edges need their label: `{ «import» }`, `{ «import»* }` or `{ «import»** }`.
+* The checker `sysmlv2check` reads `quelltext` as SysML v2 text and does not accept `.sysmlg` (a diagram gives syntax errors). Check the lowered text of
+  `Parser::lowerSysMLv2Graphical` instead.
+
+### Usage
+
+```cpp
+SysMLv2::Files::Workspace workspace;
+workspace.loadLibrary("resources/sysml.library");                  // the standard library
+const size_t source = workspace.addFile("vehicle.sysmlg");         // or addText(text, "vehicle.sysmlg")
+workspace.resolve();
+for (const auto& error : workspace.errors(source))                 // syntax errors, unsupported constructs, ...
+    std::cout << error->getLine() << ':' << error->getColumn() << ' ' << error->description() << '\n';
+for (const auto& warning : workspace.unresolvedAsWarnings(source)) // unresolved names are not part of errors()
+    std::cout << warning->getLine() << ':' << warning->getColumn() << ' ' << warning->description() << '\n';
+std::cout << workspace.loweredText(source);                        // the SysML v2 text of the diagram
+const auto elements = workspace.elements(source);
+```
+
+* The extension `.sysmlg` selects the diagram reader (`addText`, `addFile`, `loadLibrary`, `Parser::parseFile`); `SourceLanguage::SysMLGraphical` selects
+  it for any name. Diagrams and textual sources of one workspace resolve each other.
+* Without a workspace: `Parser::parseSysMLv2Graphical(text, sourceName, reportUnresolvedAsWarnings)` builds the model,
+  `Parser::lowerSysMLv2Graphical(text, sourceName)` only returns the lowered text and the errors of the diagram.
+* Positions of errors and warnings are positions in the diagram. `writeXmi()` writes `x.sysmlg` as `x.sysmlg.sysmlx`.
+
+### Scope
+
+Stage 1 covers the General View:
+
+* Nodes: packages and imported packages; definitions and usages of parts, items, attributes, enumerations and `#`-extended kinds (item and part references
+  included); comments, documentation, textual representations; the dot of n-ary dependencies.
+* Compartments: general, documentation, packages, members, relationships, features, variants, variant element usages, attributes, enums, items, parts,
+  directed features.
+* Edges: dependencies (binary and n-ary), annotation links, the three imports, owned membership, subclassification, subsetting, reference subsetting,
+  definition, redefinition, composite and noncomposite feature membership.
+
+Ports, connections and the other views are not part of stage 1. A construct that the format reads but the translation does not support (for example the
+`unowned-membership` edge, or relationships compartment entries other than `defined by`, `specializes` and `subsets`) is an error that names the key of its
+row in the mapping table, for example `(edge:unowned-membership)`. The full list is the data in `filehandling/src/sysmlv2/graphical/GraphicalMapping.cpp`
+(pinned as text in `conformance-test/testdata/graphical/mapping-table.golden`); the rules of the translation, including its known gaps in name resolution,
+are in [conformance-test/testdata/graphical/lowering/README.md](conformance-test/testdata/graphical/lowering/README.md).
+
+An edge is written `(a -> b)`, and the order matters: `b` is the end at which the head of the symbol (arrowhead, triangle, diamond, circle) is drawn, for
+example `subclassification (specific -> general)`, `composite-feature-membership (feature -> owner)`, `owned-membership (member -> namespace)`,
+`import (importing -> imported)`. For the links without a head, `a` is the client of `n-ary-dependency-client-link` and the annotation of `annotation-link`.
+
+### Limits
+
+* The lowered text may be at most 8 times as large as the diagram, but 4 MB are always allowed.
+* The parse time of a compartment grows with the square of the number of its typed entries. About 9000 entries `a : T [1] = 3;` in one compartment are
+  read (roughly 15 s in an optimized build); more are rejected with `look-ahead budget exceeded`.
+* The nesting limits of the textual parser apply (see `filehandling/include/sysmlv2/Workspace.h`): with the default parse thread 1666 nested packages are
+  accepted, 1667 are rejected with `nesting too deep`.
+
+### For maintainers
+
+The grammar is `filehandling/resources/grammars/SysMLv2Graphical.g4` (it imports `SysMLv2.g4`); deliberate deviations from the graphical BNF are listed
+with their reasons in `SysMLv2Graphical.deviations.json`. The generated C++ parser is checked in and contains all imported rules, so
+**it has to be regenerated whenever `SysMLv2.g4`, `KerML.g4` or `SysMLv2Graphical.g4` change** (needs Python 3 and Java 11 or later):
+
+```bash
+python3 filehandling/tools/generate_graphical_parser.py            # --check only compares
+python3 filehandling/tools/check_graphical_grammar.py --self-check
+python3 filehandling/tools/check_graphical_grammar.py <path to SysML-graphical-bnf.kgbnf>   # --check compares the manifest
+```
+
+The last command compares the grammar with the BNF of the standard (file of the SysML-v2-Release repository, not part of this one) and writes
+`SysMLv2Graphical.manifest.json`; `--self-check` checks the grammar against that manifest. CTest has the self-check as `graphical-grammar-check` and the
+comparison of the generated parser as `graphical-parser-up-to-date`, both with the label `graphical`, like `conformance-graphical`. A test that cannot run
+(no Python 3; for the second one also no Java 11 or no ANTLR jar in `tools/`) is listed as disabled, and the CMake output says why.
+
 # Autors
 
 ## Main Authors:

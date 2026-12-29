@@ -1,0 +1,19 @@
+// expect: 11 construct:annotation-owned-elsewhere
+// expect: 14 construct:annotation-owned-elsewhere
+// expect: 18 construct:annotation-owned-elsewhere
+// reason: the annotation is owned by what it annotates, the ownership edge would be lost
+diagram general-view {
+    package-with-name-inside p1 { P }
+    package-with-name-inside p2 { Q }
+    part n1 { «part» a }
+    documentation-node d1 { «doc» /* d */ }
+    annotation-link l1 (d1 -> n1)
+    owned-membership e1 (d1 -> p1)
+    comment-without-keyword c1 { /* c */ }
+    annotation-link l2 (c1 -> n1)
+    owned-membership e2 (c1 -> p1)
+    binary-dependency dep (p1 -> p2)
+    comment-with-keyword c2 { «comment» N /* n */ }
+    annotation-link l3 (c2 -> dep)
+    owned-membership e3 (c2 -> p1)
+}

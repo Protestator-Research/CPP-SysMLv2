@@ -1,0 +1,10 @@
+// expect: 7 construct:feature-membership-into-variation
+// expect: 9 construct:feature-membership-into-variation
+// reason: a variation has variant memberships only
+diagram general-view {
+    part-def n1 { «variation part def» V }
+    part n2 { «part» p }
+    composite-feature-membership e1 (n2 -> n1)
+    part n3 { «part» q }
+    noncomposite-feature-membership e2 (n3 -> n1)
+}

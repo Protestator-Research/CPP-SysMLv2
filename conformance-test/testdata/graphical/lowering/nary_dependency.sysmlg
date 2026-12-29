@@ -1,0 +1,17 @@
+// rows: node:n-ary-association-dot, edge:n-ary-dependency-client-link, edge:n-ary-dependency-supplier-link
+// follows: Table 1, row 'Dependency - nary'
+diagram general-view {
+    package-with-name-inside p1 { Package1 }
+    package-with-name-inside p2 { Package2 }
+    package-with-name-inside p3 { Package3 }
+    package-with-name-inside p4 { Package4 }
+    n-ary-association-dot d1
+    n-ary-dependency-client-link c1 (p1 -> d1)
+    n-ary-dependency-client-link c2 (p2 -> d1)
+    n-ary-dependency-supplier-link s1 (d1 -> p3)
+    n-ary-dependency-supplier-link s2 (d1 -> p4)
+    n-ary-association-dot d2 { Use }
+    n-ary-dependency-client-link c3 (p1 -> d2)
+    n-ary-dependency-supplier-link s3 (d2 -> p3)
+    n-ary-dependency-supplier-link s4 (d2 -> p4)
+}

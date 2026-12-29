@@ -1,0 +1,10 @@
+// expect: 7 construct:comment-on-relationship-among-several
+// reason: about cannot name a dependency
+diagram general-view {
+    package-with-name-inside p1 { A }
+    package-with-name-inside p2 { B }
+    binary-dependency d1 (p1 -> p2)
+    comment-with-keyword c1 { «comment» N /* c */ }
+    annotation-link l1 (c1 -> d1)
+    annotation-link l2 (c1 -> p1)
+}

@@ -1,0 +1,7 @@
+// expect: 6 construct:annotation-link-label
+// reason: an annotation relationship cannot be named
+diagram general-view {
+    part n1 { «part» a }
+    comment-without-keyword c1 { /* c */ }
+    annotation-link l1 (c1 -> n1) { name }
+}

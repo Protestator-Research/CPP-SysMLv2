@@ -1,0 +1,50 @@
+// facts of the model of subsetting_shorthand.sysml
+Documentation D::s::_ about D::s
+Package P
+PartDefinition D
+PartUsage D::b
+PartUsage P::h
+PartUsage p
+PartUsage p::f
+ReferenceUsage D::a
+ReferenceUsage D::s
+ReferenceUsage D::u
+ReferenceUsage D::v
+ReferenceUsage D::w
+ReferenceUsage D::x
+ReferenceUsage D::y
+ReferenceUsage D::z z
+ReferenceUsage P::i
+ReferenceUsage p::c
+ReferenceUsage p::e
+ReferenceUsage p::g
+composite D::b
+composite p::f
+ordered D::z z
+referential D::a
+referential D::s
+referential D::u
+referential D::v
+referential D::w
+referential D::x
+referential D::y
+referential D::z z
+referential P::h
+referential P::i
+referential p
+referential p::c
+referential p::e
+referential p::g
+subsetting D::s -> D::b
+subsetting D::u -> D::b
+subsetting D::v -> D::a
+subsetting D::w -> D::b
+subsetting D::x -> D::a
+subsetting D::y -> D::a
+subsetting D::z z -> D::a
+subsetting P::i -> P::h
+subsetting p::e -> p::c
+subsetting p::g -> p::f
+typing D::a -> D
+typing D::v -> D
+typing p::c -> D

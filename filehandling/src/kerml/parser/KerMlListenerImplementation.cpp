@@ -116,6 +116,7 @@ void KerMLListenerImplementation::enterStart(KerMLParser::StartContext *)
     Recorder = SysMLv2::Files::ReferenceRecorder();
     OwnershipKinds.clear();
     MemberMarks.clear();
+    LastMemberPrefix = nullptr;
     Recorder.data.root = rootNamespace;
     ParentStack.push(rootNamespace);
     Elements.push_back(rootNamespace);
@@ -331,7 +332,7 @@ void KerMLListenerImplementation::exitNamespace_body_element(KerMLParser::Namesp
 
 void KerMLListenerImplementation::enterMember_prefix(KerMLParser::Member_prefixContext *) { }
 
-void KerMLListenerImplementation::exitMember_prefix(KerMLParser::Member_prefixContext *) { }
+void KerMLListenerImplementation::exitMember_prefix(KerMLParser::Member_prefixContext *ctx) { LastMemberPrefix = ctx; }
 
 void KerMLListenerImplementation::enterVisibility_indicator(KerMLParser::Visibility_indicatorContext *) { }
 void KerMLListenerImplementation::exitVisibility_indicator(KerMLParser::Visibility_indicatorContext * ctx) {
@@ -350,11 +351,16 @@ void KerMLListenerImplementation::enterNamespace_member(KerMLParser::Namespace_m
 
 void KerMLListenerImplementation::exitNamespace_member(KerMLParser::Namespace_memberContext *) { }
 
-void KerMLListenerImplementation::enterNon_feature_member(KerMLParser::Non_feature_memberContext *) {
+// An import is no member of the namespace: it is the relationship that the namespace owns itself, so it gets no membership. (The grammar reads a
+// namespace_import as a non_feature_element too, so that an import in a namespace body is a non_feature_member.)
+void KerMLListenerImplementation::enterNon_feature_member(KerMLParser::Non_feature_memberContext *ctx) {
+    if (ctx && ctx->non_feature_element() && ctx->non_feature_element()->namespace_import()) return;
     ParentStack.push(std::make_shared<KerML::Entities::OwningMembership>());
 }
 
 void KerMLListenerImplementation::exitNon_feature_member(KerMLParser::Non_feature_memberContext *ctx) {
+    // (no membership was pushed for an import, see enterNon_feature_member())
+    if (ctx && ctx->non_feature_element() && ctx->non_feature_element()->namespace_import()) return;
     finishMembership(ctx ? ctx->member_prefix() : nullptr);
 }
 
@@ -427,15 +433,42 @@ void KerMLListenerImplementation::enterQualified_name(KerMLParser::Qualified_nam
 
 void KerMLListenerImplementation::exitQualified_name(KerMLParser::Qualified_nameContext *) { }
 
-void KerMLListenerImplementation::enterNamespace_import(KerMLParser::Namespace_importContext *) {
-    const auto namespaceImport = std::make_shared<KerML::Entities::NamespaceImport>();
-    ParentStack.emplace(namespaceImport);
+// The name an import declaration imports (with a filter or without one); null after error recovery.
+static KerMLParser::Membership_importContext* importedNameOf(KerMLParser::Namespace_importContext* ctx) {
+    if (ctx == nullptr || ctx->import_declaration() == nullptr) return nullptr;
+    if (auto* name = ctx->import_declaration()->membership_import()) return name;
+    const auto filter = ctx->import_declaration()->filter_package();
+    return filter != nullptr ? filter->membership_import() : nullptr;
+}
+
+// One import element per import: `import A::B;` is a MembershipImport (of the membership of B), `import A::*;` and `import A::**;` are
+// NamespaceImports. The element is chosen before the body is walked, which puts its annotating elements into it.
+void KerMLListenerImplementation::enterNamespace_import(KerMLParser::Namespace_importContext *ctx) {
+    auto* importedName = importedNameOf(ctx);
+    std::shared_ptr<KerML::Entities::Import> import;
+    if (importedName != nullptr && importedName->qualified_name() != nullptr && importedName->SYMBOL_STAR() == nullptr &&
+        importedName->SYMBOL_DOUBLE_STAR() == nullptr)
+        import = std::make_shared<KerML::Entities::MembershipImport>();
+    else
+        import = std::make_shared<KerML::Entities::NamespaceImport>();
+
+    // The visibility keyword of an import in a body is read as the member prefix of what contains the import: a member of a namespace body,
+    // an element of a type or function body or a line of the file. The walk is in order, so the prefix walked last is the one in front of the
+    // import if it belongs to that context.
+    auto* indicator = ctx != nullptr ? ctx->visibility_indicator() : nullptr;
+    if (indicator == nullptr && ctx != nullptr && ctx->parent != nullptr && LastMemberPrefix != nullptr) {
+        antlr4::tree::ParseTree* container = ctx->parent->parent;   // (above the non_feature_element)
+        if (dynamic_cast<KerMLParser::ElementContext*>(container) != nullptr) container = container->parent;
+        if (LastMemberPrefix->parent == container) indicator = LastMemberPrefix->visibility_indicator();
+    }
+    import->setVisibility(indicator ? importVisibility(indicator) : KerML::Entities::PRIVATE);
+    ParentStack.emplace(import);
 }
 
 void KerMLListenerImplementation::exitNamespace_import(KerMLParser::Namespace_importContext *ctx) {
     if (ParentStack.empty()) return;
-    const auto namespaceImport = std::dynamic_pointer_cast<KerML::Entities::NamespaceImport>(ParentStack.top());
-    if(!namespaceImport) {
+    const auto import = std::dynamic_pointer_cast<KerML::Entities::Import>(ParentStack.top());
+    if(!import) {
         return;
     }
     ParentStack.pop();
@@ -445,31 +478,23 @@ void KerMLListenerImplementation::exitNamespace_import(KerMLParser::Namespace_im
     }
     const bool isAll = ctx->KEYWORD_ALL() != nullptr;
 
-    KerMLParser::Membership_importContext* importedName = ctx->import_declaration()->membership_import();
-    if (importedName == nullptr && ctx->import_declaration()->filter_package() != nullptr)
-        importedName = ctx->import_declaration()->filter_package()->membership_import();
+    KerMLParser::Membership_importContext* importedName = importedNameOf(ctx);
     const bool star = importedName != nullptr && importedName->SYMBOL_STAR() != nullptr;
     const bool recursive = importedName != nullptr && importedName->SYMBOL_DOUBLE_STAR() != nullptr;
     const bool hasName = importedName != nullptr && importedName->qualified_name() != nullptr;
-    const auto visibility = ctx->visibility_indicator() ? importVisibility(ctx->visibility_indicator()) : KerML::Entities::PRIVATE;
+    const auto visibility = import->visibility();
 
-    // One import element per import: `import A::B;` is a MembershipImport (of the membership of B), `import A::*;` and `import A::**;` are
-    // NamespaceImports. The element pushed by enterNamespace_import is the NamespaceImport; a membership import replaces it.
-    std::shared_ptr<KerML::Entities::Import> import = namespaceImport;
     std::shared_ptr<KerML::Entities::Membership> importedMembership;
-    if (hasName && !star && !recursive) {
-        const auto membershipImport = std::make_shared<KerML::Entities::MembershipImport>();
+    if (const auto membershipImport = std::dynamic_pointer_cast<KerML::Entities::MembershipImport>(import)) {
         importedMembership = std::make_shared<KerML::Entities::Membership>();
         importedMembership->setMemberName(importedName->qualified_name()->getText());
         membershipImport->setImportedMembership(importedMembership);
-        import = membershipImport;
-    } else {
+    } else if (const auto namespaceImport = std::dynamic_pointer_cast<KerML::Entities::NamespaceImport>(import)) {
         // The model keeps the imported namespace by name until the reference is resolved (see recordImport).
         namespaceImport->setImportedNamespace(std::make_shared<KerML::Entities::Namespace>(ctx->import_declaration()->getText(), true));
     }
     import->setIsRecursive(recursive);
     import->setIsImportAll(isAll);
-    import->setVisibility(visibility);
     if (!ParentStack.empty()) {
         import->setImportOwningNamespace(std::dynamic_pointer_cast<KerML::Entities::Namespace>(ParentStack.top()));
     }
@@ -3642,6 +3667,20 @@ KerML::Entities::VisibilityKind KerMLListenerImplementation::importVisibility(Ke
     return KerML::Entities::PUBLIC;
 }
 
+// True if the last segment of the qualified name @p written is a name of @p element itself; false if it names an alias of it.
+static bool namesElement(const std::string& written, const KerML::Entities::Element& element) {
+    std::size_t start = 0;
+    bool quoted = false;
+    for (std::size_t i = 0; i < written.size(); ++i) {
+        if (quoted && written[i] == '\\') ++i;
+        else if (written[i] == '\'') quoted = !quoted;
+        else if (!quoted && written[i] == ':') start = i + 1;
+    }
+    const auto name = KerML::Names::unescapeName(written.substr(start));
+    // (a feature without a declared name is known by the name of the feature it redefines: its effective name)
+    return element.declaredName() == name || element.declaredShortName() == name || element.effectiveName() == name;
+}
+
 void KerMLListenerImplementation::recordImport(const std::shared_ptr<KerML::Entities::Element>& importElement,
     antlr4::ParserRuleContext *importCtx, const std::string& target, bool star, bool recursive, bool importAll,
     KerML::Entities::VisibilityKind visibility, const std::shared_ptr<KerML::Entities::Membership>& importedMembership) {
@@ -3666,7 +3705,14 @@ void KerMLListenerImplementation::recordImport(const std::shared_ptr<KerML::Enti
             if (auto namespaceImport = std::dynamic_pointer_cast<KerML::Entities::NamespaceImport>(record->element)) {
                 if (auto ns = std::dynamic_pointer_cast<KerML::Entities::Namespace>(element)) namespaceImport->setImportedNamespace(ns);
             }
-            if (importedMembership) importedMembership->setMemberElement(element);
+            if (importedMembership) {
+                importedMembership->setMemberElement(element);
+                // The imported membership is the one through which the element is a member of its namespace. The callback only gets the element:
+                // for the name of an alias the placeholder stays here, and the Workspace sets the membership of the alias.
+                const auto membershipImport = std::dynamic_pointer_cast<KerML::Entities::MembershipImport>(record->element);
+                const auto owning = element->owningMembership();
+                if (membershipImport && owning && namesElement(record->target, *element)) membershipImport->setImportedMembership(owning);
+            }
         });
 }
 
@@ -3753,17 +3799,6 @@ void KerMLListenerImplementation::finishMembership(KerMLParser::Member_prefixCon
         membership->setVisibility(visibility->KEYWORD_PRIVATE() ? KerML::Entities::PRIVATE :
                                   visibility->KEYWORD_PROTECTED() ? KerML::Entities::PROTECTED : KerML::Entities::PUBLIC);
         if (membership->visibility() != KerML::Entities::PUBLIC) Recorder.data.visibility[member.get()] = membership->visibility();
-        // The visibility keyword of an import is written in the prefix of the member that contains it.
-        if (const auto importElement = std::dynamic_pointer_cast<KerML::Entities::Import>(member)) {
-            // (the import element has the visibility as well: `public import A::*;` of a KerML text exports A)
-            importElement->setVisibility(membership->visibility());
-            for (auto it = Recorder.data.imports.rbegin(); it != Recorder.data.imports.rend(); ++it) {
-                if ((*it)->element == member) {
-                    (*it)->visibility = membership->visibility();
-                    break;
-                }
-            }
-        }
     }
     member->setOwner(ns);
     // The collections of the namespace (ownedMembership, ownedMember, ownedFeature, ...) are filled by buildOwnership.

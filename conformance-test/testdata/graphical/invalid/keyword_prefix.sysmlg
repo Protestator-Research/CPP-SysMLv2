@@ -1,0 +1,4 @@
+// `part-definition` is not the keyword `part-def` followed by the identifier `inition`.
+diagram general-view {
+    part-definition { «part def» Vehicle }
+}

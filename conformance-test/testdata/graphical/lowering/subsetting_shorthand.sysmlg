@@ -1,0 +1,29 @@
+// rows: construct:subsetting-shorthand-reference, compartment:features-compartment, compartment:members-compartment
+// follows: `x :> a` without prefix is also the KerML relationship `subsetting x :> a` in a body; `ref` keeps it a usage
+diagram general-view {
+    part-def n1 {
+        «part def» D
+        features-compartment {
+            a : D;
+            x :> a;
+            y subsets a [2];
+            'z z' :> a ordered;
+            v : D :> a;
+        }
+        members-compartment {
+            part b;
+            u :> b;
+            w subsets b [0..*];
+            s :> b { doc /* d */ }
+        }
+    }
+    part n2 {
+        «part» p
+        features-compartment { c : D; e :> c; }
+        members-compartment { part f; g :> f; }
+    }
+    package-with-name-in-tab n3 {
+        P
+        members-compartment { part h; i :> h; }
+    }
+}

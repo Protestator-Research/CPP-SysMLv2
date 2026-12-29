@@ -1,0 +1,17 @@
+// rows: edge:import, edge:top-level-import, edge:recursive-import
+// follows: Table 3, row 'Import (recursive)' and its note; without a written visibility the import is private
+diagram general-view {
+    package-with-name-in-tab p0 {
+        Package0
+        general-view {
+            package-with-name-inside n1 { Package1 }
+        }
+    }
+    package-with-name-inside p2 { Package2 }
+    package-with-name-inside p3 { Package3 }
+    package-with-name-inside p4 { Package4 }
+    recursive-import e1 (p2 -> n1) { «private import»** }
+    import e2 (p3 -> n1) { «public import» }
+    top-level-import e3 (p4 -> n1) { «protected import»* }
+    import e4 (p4 -> p3) { «import» }
+}

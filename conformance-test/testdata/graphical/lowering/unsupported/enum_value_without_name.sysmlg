@@ -1,0 +1,12 @@
+// expect: 8 construct:enum-value-without-name
+// expect: 9 construct:enum-value-without-name
+// reason: Table 6 writes 'enum = value;', the textual parser rejects it
+diagram general-view {
+    enumeration-def n1 {
+        «enum def» E
+        enums-compartment {
+            = 60;
+            = 80;
+        }
+    }
+}

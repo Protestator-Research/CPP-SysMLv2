@@ -2561,3 +2561,98 @@ TEST(TestKerMLParser, DirectionInFrontOfARedefinitionWithoutANameIsRecorded) {
     }
     EXPECT_EQ(directions, (std::vector<std::string>{"in", "out", "inout", "in", "in", "in", "none"}));
 }
+
+TEST(TestKerMLParser, TheImportedMembershipOfAnElementImportIsItsOwningMembership) {
+    const auto [elements, errors] = SysMLv2::Files::Parser::parseKerML("package P { class A; } package Q { import P::A; }");
+    ASSERT_TRUE(errors.empty()) << errors[0]->description();
+    const auto imports = listenerElements<KerML::Entities::MembershipImport>(elements);
+    const auto imported = named<KerML::Entities::Class>(elements, "A");
+    ASSERT_EQ(imports.size(), 1u);
+    ASSERT_NE(imported, nullptr);
+    ASSERT_NE(imported->owningMembership(), nullptr);
+    EXPECT_EQ(imports[0]->importedMembership(), imported->owningMembership());
+}
+
+TEST(TestKerMLParser, TheImportedMembershipOfAnAliasImportIsTheAlias) {
+    const auto [elements, errors] = SysMLv2::Files::Parser::parseKerML("package P { class A; alias B for A; } package Q { import P::B; }");
+    ASSERT_TRUE(errors.empty()) << errors[0]->description();
+    const auto imports = listenerElements<KerML::Entities::MembershipImport>(elements);
+    ASSERT_EQ(imports.size(), 1u);
+    const auto membership = imports[0]->importedMembership();
+    ASSERT_NE(membership, nullptr);
+    EXPECT_EQ(std::dynamic_pointer_cast<KerML::Entities::OwningMembership>(membership), nullptr);
+    EXPECT_NE(membership->owner(), nullptr);
+    EXPECT_EQ(membership->memberElement(), named<KerML::Entities::Class>(elements, "A"));
+}
+
+// An import is owned by its namespace directly, not through a membership, and has the visibility that is written in front of it.
+TEST(TestKerMLParser, AnImportInANamespaceBodyIsNotOwnedThroughAMembership) {
+    const auto [elements, errors] = SysMLv2::Files::Parser::parseKerML(
+        "package P { class A; class B; class C; } package Q { public import P::A; import P::B; protected import P::C; } "
+        "package R { private import Q::*; feature a : A; }", "", true);
+    EXPECT_TRUE(errors.empty()) << errors[0]->description();
+    const auto owner = named<KerML::Entities::Package>(elements, "Q");
+    const auto imports = listenerElements<KerML::Entities::MembershipImport>(elements);
+    ASSERT_EQ(imports.size(), 3u);
+    const auto owned = owner->ownedElements();
+    for (const auto& import : imports) {
+        EXPECT_EQ(import->owner(), owner);
+        EXPECT_EQ(std::count(owned.begin(), owned.end(), import), 1);
+    }
+    EXPECT_TRUE(listenerElements<KerML::Entities::OwningMembership>(owner->ownedElements()).empty());
+    EXPECT_EQ(imports[0]->visibility(), KerML::Entities::PUBLIC);
+    EXPECT_EQ(imports[1]->visibility(), KerML::Entities::PRIVATE);
+    EXPECT_EQ(imports[2]->visibility(), KerML::Entities::PROTECTED);
+}
+
+// The visibility in front of an import is read as the member prefix of the body that contains it: a type body and a function body
+// (`type_body_element: member_prefix element`) and the lines of a file (`elements: (member_prefix element)*`).
+TEST(TestKerMLParser, TheVisibilityOfAnImportIsReadInEveryBody) {
+    for (const char* text : {"package P { class A; } class C { public import P::A; protected import P::*; private import P::**; import P::A::*; }",
+                             "package P { class A; } function F { public import P::A; protected import P::*; private import P::**; import P::A::*; }",
+                             "package P { class A; } public import P::A; protected import P::*; private import P::**; import P::A::*;"}) {
+        SCOPED_TRACE(text);
+        const auto [elements, errors] = SysMLv2::Files::Parser::parseKerML(text, "", true);
+        EXPECT_TRUE(errors.empty()) << errors[0]->description();
+        const auto imports = listenerElements<KerML::Entities::Import>(elements);
+        ASSERT_EQ(imports.size(), 4u);
+        EXPECT_EQ(imports[0]->visibility(), KerML::Entities::PUBLIC);
+        EXPECT_EQ(imports[1]->visibility(), KerML::Entities::PROTECTED);
+        EXPECT_EQ(imports[2]->visibility(), KerML::Entities::PRIVATE);
+        EXPECT_EQ(imports[3]->visibility(), KerML::Entities::PRIVATE);
+    }
+}
+
+TEST(TestKerMLParser, AMetadataAnnotationInARelationshipBodyOwnsItsMembers) {
+    for (const char* text : {"package P { class A; class B; metaclass T { feature x; } dependency d from A to B { @T { x = 1; } } }",
+                             "package P { class A; metaclass T { feature x; } } package Q { private import P::A { @P::T { x = 1; } } }"}) {
+        SCOPED_TRACE(text);
+        const auto [elements, errors] = SysMLv2::Files::Parser::parseKerML(text, "", true);
+        ASSERT_TRUE(errors.empty()) << errors[0]->description();
+        const auto metadata = listenerElements<KerML::Entities::MetadataFeature>(elements);
+        ASSERT_EQ(metadata.size(), 1u);
+        const auto members = listenerElements<KerML::Entities::Feature>(metadata[0]->ownedElements());
+        ASSERT_EQ(members.size(), 1u);
+        EXPECT_NE(members[0]->owningMembership(), nullptr);
+        EXPECT_EQ(members[0]->owner(), metadata[0]);
+        const auto values = listenerElements<KerML::Entities::FeatureValue>(elements);
+        ASSERT_EQ(values.size(), 1u);
+        EXPECT_EQ(values[0]->owner(), members[0]);
+        EXPECT_EQ(values[0]->owningRelatedElement(), members[0]);
+        const auto owned = members[0]->ownedElements();
+        EXPECT_FALSE(owned.empty());
+        for (const auto& element : owned) EXPECT_EQ(element->owner(), members[0]) << element->getType();
+    }
+}
+
+// (the visibility of an import is the one written in front of it, also after a member that has a body of its own)
+TEST(TestKerMLParser, TheVisibilityOfAnImportAfterAMemberWithANestedBody) {
+    const auto [elements, errors] = SysMLv2::Files::Parser::parseKerML(
+        "package P { class A; class B; } class C { feature f { feature g; } public import P::A; } "
+        "class D { public feature h { private feature i; } private import P::B; }", "", true);
+    EXPECT_TRUE(errors.empty()) << errors[0]->description();
+    const auto imports = listenerElements<KerML::Entities::Import>(elements);
+    ASSERT_EQ(imports.size(), 2u);
+    EXPECT_EQ(imports[0]->visibility(), KerML::Entities::PUBLIC);
+    EXPECT_EQ(imports[1]->visibility(), KerML::Entities::PRIVATE);
+}

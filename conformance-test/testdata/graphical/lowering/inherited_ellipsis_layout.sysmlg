@@ -1,0 +1,12 @@
+// rows: construct:inherited-node, construct:ellipsis, construct:layout
+// follows: Table 4, row 'Name Compartment - Inherited Usage' (no textual notation)
+diagram general-view {
+    part-def n1 layout (10, 10, 200, 100) {
+        «part def» PartDef1
+        general-compartment {
+            part n2 { «part» ^part1 : PartDef1 }
+            …
+        }
+    }
+    …
+}

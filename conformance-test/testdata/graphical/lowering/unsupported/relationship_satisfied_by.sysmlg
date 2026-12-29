@@ -1,0 +1,9 @@
+// expect: 7 relationship:satisfied by
+// reason: requirements are not part of stage 1 (there is no requirement node, so the requirement is shown as a part)
+diagram general-view {
+    part n1 { «part» a }
+    part n2 {
+        «part» b
+        relationships-compartment { satisfied by a; }
+    }
+}

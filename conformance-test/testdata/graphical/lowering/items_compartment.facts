@@ -1,0 +1,32 @@
+// rows: compartment:items-compartment
+// follows: Table 8, row 'Items Compartment'
+ItemDefinition Base
+ItemDefinition Holder
+ItemDefinition T
+ItemUsage Base::item3
+ItemUsage Base::item5
+ItemUsage Base::item8
+ItemUsage Holder::_
+ItemUsage Holder::item1
+ItemUsage Holder::item10
+ItemUsage Holder::item3R
+ItemUsage Holder::item8R
+ItemUsage Holder::item9
+composite Base::item3
+composite Base::item5
+composite Base::item8
+composite Holder::_
+composite Holder::item1
+composite Holder::item10
+composite Holder::item3R
+composite Holder::item8R
+nonunique Holder::item1
+ordered Holder::item1
+redefinition Holder::_ -> Base::item5
+redefinition Holder::item3R -> Base::item3
+referential Holder::item9
+subclassification Holder -> Base
+typing Base::item8 -> T
+typing Holder::item1 -> T
+typing Holder::item3R -> T
+typing Holder::item9 -> T

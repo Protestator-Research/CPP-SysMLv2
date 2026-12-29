@@ -1,0 +1,6 @@
+// rows: compartment:packages-compartment, construct:inherited-entry, construct:ellipsis
+// follows: graphical BNF packages-compartment (no table row shows this compartment)
+Package Package1
+Package Package1::Package2
+Package Package1::Package3
+short Package1::Package3 p3

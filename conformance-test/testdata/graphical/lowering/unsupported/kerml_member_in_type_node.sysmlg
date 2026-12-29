@@ -1,0 +1,8 @@
+// expect: 6 construct:kerml-member-in-type-node
+// reason: only `feature` is allowed as KerML member of a definition body
+diagram general-view {
+    part-def n1 {
+        «part def» V
+        members-compartment { step x; }
+    }
+}

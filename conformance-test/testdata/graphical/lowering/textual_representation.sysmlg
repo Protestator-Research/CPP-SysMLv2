@@ -1,0 +1,9 @@
+// rows: node:textual-representation-node, annotation:textual-representation, edge:annotation-link
+// follows: Table 2, rows 'Textual Representation' and 'Annotation-Textual Representation'
+diagram general-view {
+    part-def n1 { «part def» CalcDef1 }
+    textual-representation-node r1 { «rep» square language "Python" /* def square(x): return x**2 */ }
+    textual-representation-node r2 { «rep» language "language1" /* body1 */ }
+    annotation-link l1 (r1 -> n1)
+    annotation-link l2 (r2 -> n1)
+}

@@ -5,6 +5,8 @@
 #include <sysmlv2/Parser.h>
 #include <sysmlv2/Workspace.h>
 
+#include "graphical/GraphicalParse.h"
+
 namespace SysMLv2::Files {
     namespace {
         using Result = std::pair<std::vector<std::shared_ptr<KerML::Entities::Element>>, std::vector<std::shared_ptr<ParserError>>>;
@@ -32,6 +34,16 @@ namespace SysMLv2::Files {
         Workspace workspace;
         workspace.addText(std::move(text), std::move(sourceName), SourceLanguage::SysML);
         return finish(workspace, reportUnresolvedAsWarnings);
+    }
+
+    Result Parser::parseSysMLv2Graphical(std::string text, std::string sourceName, bool reportUnresolvedAsWarnings) {
+        Workspace workspace;
+        workspace.addText(std::move(text), std::move(sourceName), SourceLanguage::SysMLGraphical);
+        return finish(workspace, reportUnresolvedAsWarnings);
+    }
+
+    std::pair<std::string, std::vector<std::shared_ptr<ParserError>>> Parser::lowerSysMLv2Graphical(std::string text, std::string sourceName) {
+        return Graphical::Detail::lowerDiagramTextGuarded(text, sourceName);
     }
 
     Result Parser::parseXmi(std::string text, std::string sourceName, bool reportUnresolvedAsWarnings) {

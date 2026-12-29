@@ -1,0 +1,12 @@
+// expect: 10 relationship:satisfy
+// reason: requirements are not part of stage 1
+diagram general-view {
+    package-with-name-in-tab p {
+        P
+        members-compartment { requirement r; }
+    }
+    part n1 {
+        «part» b
+        relationships-compartment { satisfy P::r; }
+    }
+}

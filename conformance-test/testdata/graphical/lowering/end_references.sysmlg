@@ -1,0 +1,33 @@
+// rows: construct:members-end-reference, construct:features-end-reference, compartment:features-compartment, compartment:members-compartment
+// follows: an `end` usage without element keyword is written with `ref`, with a name or without
+diagram general-view {
+    part-def n1 {
+        «part def» T
+    }
+    part-def n2 {
+        «part def» Members
+        members-compartment {
+            part a : T;
+            end x : T;
+            end : T;
+            end :> a;
+            end [2];
+            end y = 3;
+        }
+    }
+    part-def n3 {
+        «part def» Features
+        features-compartment {
+            a : T;
+            end : T;
+            end :> a;
+            end ::> a;
+            end [2];
+            end ordered;
+        }
+    }
+    package-with-name-in-tab n4 {
+        P
+        members-compartment { end z : T; }
+    }
+}

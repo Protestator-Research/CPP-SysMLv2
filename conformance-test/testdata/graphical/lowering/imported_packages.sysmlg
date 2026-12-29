@@ -1,0 +1,17 @@
+// rows: node:imported-package-with-name-inside, node:imported-package-with-name-in-tab, construct:repeated-relationship, edge:top-level-import
+// follows: Table 3, row 'Package with imported package (nested notation)'; at the root the import is private; a short name is not written into the import
+diagram general-view {
+    package-with-name-inside s2 { Package2 }
+    package-with-name-inside s3 { Package3 }
+    package-with-name-in-tab p1 {
+        Package1
+        general-view {
+            imported-package-with-name-inside i1 { Package2 }
+            imported-package-with-name-in-tab i2 { Package3 }
+            imported-package-with-name-inside i5 { Package2 }
+        }
+    }
+    imported-package-with-name-inside i3 { Package2 }
+    imported-package-with-name-inside i4 { <q> Package3 }
+    top-level-import e1 (p1 -> s2) { «public import»* }
+}

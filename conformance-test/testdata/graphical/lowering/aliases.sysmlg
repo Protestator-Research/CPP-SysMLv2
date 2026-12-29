@@ -1,0 +1,12 @@
+// rows: construct:alias-qualified, construct:alias-unqualified
+// follows: Table 4, rows 'Name Compartment - Definition' and '- Usage (abstract)'
+diagram general-view {
+    package-with-name-inside p { P }
+    package-with-name-inside q { Q }
+    part-def n1 { «part def» PartDef1 «alias» P::PartDefAlias1, Q::PartDefAlias2 }
+    part n2 { «abstract part» part1 : PartDef1 «alias» P::partAlias1, Q::partAlias2 }
+    package-with-name-in-tab p1 {
+        R
+        general-view { part-def n3 { «part def» PartDef3 «alias» PartDefAlias3 } }
+    }
+}

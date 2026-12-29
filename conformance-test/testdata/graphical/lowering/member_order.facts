@@ -1,0 +1,18 @@
+// rows: construct:alias-unqualified, construct:qualified-end-name, compartment:attributes-compartment, compartment:parts-compartment, compartment:general-compartment, compartment:documentation-compartment, edge:binary-dependency, edge:annotation-link
+// follows: members of every kind are ordered by the source position of the construct that produces them; several aliases are written in the written order
+AttributeUsage P::A::x
+Comment P::_ about P
+Documentation P::A::b::_ about P::A::b
+Documentation P::_ about P
+Package P
+PartDefinition P::A
+PartDefinition P::Z
+PartUsage P::A::b
+PartUsage P::A::c
+alias P::X for P::Z
+alias P::Y for P::Z
+composite P::A::b
+composite P::A::c
+dependency P::_: P::A -> P::A::b
+referential P::A::x
+typing P::A::b -> P::A

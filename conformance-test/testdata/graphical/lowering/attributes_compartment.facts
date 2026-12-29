@@ -1,0 +1,46 @@
+// rows: compartment:attributes-compartment, construct:derived-entry, construct:inherited-entry
+// follows: Table 5, row 'Attributes Compartment' (`readonly` is not in the textual notation)
+AttributeDefinition T
+AttributeUsage Base::attribute2
+AttributeUsage Base::attribute3
+AttributeUsage Base::attribute5
+AttributeUsage Base::attribute7
+AttributeUsage Derived::_
+AttributeUsage Derived::attribute1
+AttributeUsage Derived::attribute10
+AttributeUsage Derived::attribute12
+AttributeUsage Derived::attribute14
+AttributeUsage Derived::attribute3R
+AttributeUsage Derived::attribute7S
+AttributeUsage Derived::attribute8
+PartDefinition Base
+PartDefinition Derived
+abstract Derived::attribute14
+derived Derived::attribute12
+nonunique Derived::attribute1
+ordered Derived::attribute1
+redefinition Derived::_ -> Base::attribute5
+redefinition Derived::attribute3R -> Base::attribute3
+referential Base::attribute2
+referential Base::attribute3
+referential Base::attribute5
+referential Base::attribute7
+referential Derived::_
+referential Derived::attribute1
+referential Derived::attribute10
+referential Derived::attribute12
+referential Derived::attribute14
+referential Derived::attribute3R
+referential Derived::attribute7S
+referential Derived::attribute8
+subclassification Derived -> Base
+subsetting Derived::attribute7S -> Base::attribute7
+typing Base::attribute2 -> T
+typing Base::attribute3 -> T
+typing Base::attribute5 -> T
+typing Base::attribute7 -> T
+typing Derived::attribute1 -> T
+typing Derived::attribute10 -> T
+typing Derived::attribute3R -> T
+typing Derived::attribute7S -> T
+typing Derived::attribute8 -> T

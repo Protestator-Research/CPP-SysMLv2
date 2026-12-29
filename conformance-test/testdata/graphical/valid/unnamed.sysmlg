@@ -1,0 +1,28 @@
+// The Identification of the standard is optional: nodes without a name. (The dot of an n-ary dependency still needs an
+// identifier, which is not a name of the model.)
+diagram general-view {
+    part n1 { «part» }
+    part-def n2 { «part def» }
+    part n3 { «part» : Engine }
+    part-def n4 { «part def» :> Base }
+    part-def n5 {
+        «part def»
+        parts-compartment { }
+    }
+    part n6 { «part» «alias» other }
+    part-def n7 { «part def» «alias» Other, Another }
+    attribute n8 { «attribute» ^ }
+    extended-def n9 { «#safety def» }
+    n-ary-association-dot d1
+    n-ary-association-dot d2 { sharedUse }
+    // every dot needs its links, with two or more clients or two or more suppliers
+    n-ary-dependency-client-link (n1 -> d1)
+    n-ary-dependency-client-link (n3 -> d1)
+    n-ary-dependency-supplier-link (d1 -> n2)
+    n-ary-dependency-client-link (n1 -> d2)
+    n-ary-dependency-supplier-link (d2 -> n2)
+    n-ary-dependency-supplier-link (d2 -> n4)
+    enumeration n10 { «enum» }
+    comment-with-keyword { «comment» /* no identification */ }
+    package-with-name-inside { }
+}

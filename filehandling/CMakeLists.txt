@@ -57,9 +57,28 @@ set(SYSML_PARSER_HEADER
         include/sysmlv2/parser/AnnotationText.h
         include/sysmlv2/detail/WorkspaceTesting.h)
 
+set(SYSML_GRAPHICAL_PARSER_HEADER
+        include/sysmlv2/graphical/parser/SysMLv2GraphicalBaseListener.h
+        include/sysmlv2/graphical/parser/SysMLv2GraphicalBaseVisitor.h
+        include/sysmlv2/graphical/parser/SysMLv2GraphicalLexer.h
+        include/sysmlv2/graphical/parser/SysMLv2GraphicalListener.h
+        include/sysmlv2/graphical/parser/SysMLv2GraphicalParser.h
+        include/sysmlv2/graphical/parser/SysMLv2GraphicalVisitor.h)
+
+set(SYSML_GRAPHICAL_HEADER
+        include/sysmlv2/graphical/Diagnostic.h
+        include/sysmlv2/graphical/DiagramGraph.h
+        include/sysmlv2/graphical/DiagramGraphBuilder.h
+        include/sysmlv2/graphical/DiagramLowering.h
+        include/sysmlv2/graphical/DiagramReader.h
+        include/sysmlv2/graphical/DiagramValidation.h
+        include/sysmlv2/graphical/GraphicalMapping.h)
+
 add_library(sysmlv2parser
         ${KERML_PARSER_HEADER}
         ${SYSML_PARSER_HEADER}
+        ${SYSML_GRAPHICAL_PARSER_HEADER}
+        ${SYSML_GRAPHICAL_HEADER}
         ${GLOBAL_HEADER}
         ${RESOLUTION_HEADER}
         ${OWNERSHIP_HEADER}
@@ -97,6 +116,26 @@ add_library(sysmlv2parser
         src/sysmlv2/xmi/XmiReader.cpp
         src/sysmlv2/xmi/XmiWriter.cpp
         src/sysmlv2/xmi/XmiText.h
+        src/sysmlv2/graphical/parser/SysMLv2GraphicalBaseListener.cpp
+        src/sysmlv2/graphical/parser/SysMLv2GraphicalBaseVisitor.cpp
+        src/sysmlv2/graphical/parser/SysMLv2GraphicalLexer.cpp
+        src/sysmlv2/graphical/parser/SysMLv2GraphicalListener.cpp
+        src/sysmlv2/graphical/parser/SysMLv2GraphicalParser.cpp
+        src/sysmlv2/graphical/parser/SysMLv2GraphicalVisitor.cpp
+        src/sysmlv2/graphical/DiagramGraph.cpp
+        src/sysmlv2/graphical/EdgeRules.h
+        src/sysmlv2/graphical/DiagramGraphBuilder.cpp
+        src/sysmlv2/graphical/DiagramReader.cpp
+        src/sysmlv2/graphical/GraphicalParse.h
+        src/sysmlv2/graphical/GraphicalSource.h
+        src/sysmlv2/graphical/GraphicalSource.cpp
+        src/sysmlv2/graphical/DiagramValidation.cpp
+        src/sysmlv2/graphical/DiagramLowering.cpp
+        src/sysmlv2/graphical/LoweringChecks.h
+        src/sysmlv2/graphical/LoweringChecks.cpp
+        src/sysmlv2/graphical/LoweringText.h
+        src/sysmlv2/graphical/LoweringText.cpp
+        src/sysmlv2/graphical/GraphicalMapping.cpp
         src/kerml/parser/KerMlListenerImplementation.cpp)
 
 #if((EXISTS antlr4_shared) OR (MSVC))
@@ -130,6 +169,8 @@ install(TARGETS sysmlv2parser ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
 install(TARGETS sysmlv2parser RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES ${KERML_PARSER_HEADER} DESTINATION include/kerml/parser)
 install(FILES ${SYSML_PARSER_HEADER} DESTINATION include/sysmlv2/parser)
+install(FILES ${SYSML_GRAPHICAL_PARSER_HEADER} DESTINATION include/sysmlv2/graphical/parser)
+install(FILES ${SYSML_GRAPHICAL_HEADER} DESTINATION include/sysmlv2/graphical)
 install(FILES ${GLOBAL_HEADER} DESTINATION include/sysmlv2)
 install(FILES ${RESOLUTION_HEADER} DESTINATION include/sysmlv2/resolution)
 install(FILES ${OWNERSHIP_HEADER} DESTINATION include/sysmlv2/ownership)

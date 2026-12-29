@@ -1,0 +1,10 @@
+// An entry of a textual compartment is not terminated by `;`.
+diagram general-view {
+    part-def n1 {
+        «part def» Vehicle
+        attributes-compartment {
+            mass : Real
+            length : Real;
+        }
+    }
+}

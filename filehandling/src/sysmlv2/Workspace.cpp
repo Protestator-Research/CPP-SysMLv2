@@ -4,6 +4,8 @@
 #include <sysmlv2/Workspace.h>
 
 #include "resolution/Resolver.h"
+#include "graphical/GraphicalParse.h"
+#include "graphical/GraphicalSource.h"
 #include <sysmlv2/detail/WorkspaceTesting.h>
 
 #include <kerml/parser/KerMlErrorListener.h>
@@ -31,6 +33,7 @@
 #include <kerml/root/elements/Relationship.h>
 #include <kerml/root/namespaces/Namespace.h>
 #include <kerml/root/namespaces/Membership.h>
+#include <kerml/root/namespaces/MembershipImport.h>
 #include <kerml/root/namespaces/OwningMembership.h>
 #include <kerml/core/features/Feature.h>
 #include <kerml/core/types/Specialization.h>
@@ -55,6 +58,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <limits>
 #include <atomic>
 #include <shared_mutex>
 #include <exception>
@@ -328,6 +332,12 @@ namespace {
     constexpr size_t LookaheadWorkBase = 10000000;
     constexpr size_t MaxPredictionWork = 1000000;
 
+    /// What the parser of the diagrams may use on top of the budget of a text, the same on all platforms. Its cost grows with the square of the number
+    /// of typed entries of one usage compartment (`a : T;`: the decision at an entry reads to the end of the compartment, a known property of the
+    /// graphical grammar), so that the budget of a text would reject a compartment of about 1000 entries, which is flat and legitimate. With this
+    /// allowance about 9000 entries `a : T [1] = 3;` in one compartment are read. The limit of one prediction stays.
+    constexpr std::uint64_t DiagramLookaheadAllowance = 1000000000;
+
     /// A prediction that used more than this many units (more than the library needs, with a margin of 25%) leaves states in the prediction caches
     /// of the parser whose contexts are nested as deep as the look-ahead was long, which the runtime frees recursively; the caches of the language are
     /// emptied after such a parse (see cleanPredictionCaches()).
@@ -426,12 +436,14 @@ namespace {
         void watchLookahead(std::vector<unsigned char> roles) {
             fill();
             Roles = std::move(roles);
-            Budget = LookaheadWorkPerToken * size() + LookaheadWorkBase;
+            Budget = std::uint64_t(LookaheadWorkPerToken) * size() + LookaheadWorkBase + Allowance;
             Watching = true;
         }
-        size_t spentLookahead() const { return Spent; }
+        /// Adds @p units to the budget of all predictions together (diagrams, see DiagramLookaheadAllowance); call before watchLookahead().
+        void allowLookahead(std::uint64_t units) { Allowance = units; }
+        std::uint64_t spentLookahead() const { return Spent; }
         size_t maxPredictionSeen() const { return MaxSeen; }
-        size_t budget() const { return Budget; }
+        std::uint64_t budget() const { return Budget; }
 
         // Only a look-ahead (k >= 1) and consume() throw. LT(-1) is called by Parser::exitRule from the destructor of a scope guard,
         // which must never throw (the exception would end the process).
@@ -498,9 +510,10 @@ namespace {
         bool Watching = false;
         size_t Marks = 0;
         size_t InPrediction = 0;
-        size_t Spent = 0;
-        size_t Budget = 0;
+        std::uint64_t Spent = 0;
+        std::uint64_t Budget = 0;
         size_t MaxSeen = 0;
+        std::uint64_t Allowance = 0;
         size_t Nested = 0;
         size_t Prefixes = 0;
         bool AfterOperand = false;
@@ -592,6 +605,156 @@ namespace {
         }
     }
 
+    /// The nesting that the parse running now may have: it depends on the stack that the parse runs on.
+    NestingLimits nestingLimits() { return nestingLimitsFor(ParseStackBytes); }
+
+    /// The message of the error of a text that exceeds a limit (see nestingLimitsFor() and LookaheadWorkPerToken).
+    std::string tooDeepMessage(const NestingTooDeep& where) {
+        std::string message;
+        switch (where.kind) {
+            case NestingTooDeep::Recursion:
+                message = "nesting too deep: the parser needs more than " + std::to_string(nestingLimits().recursion) +
+                          " levels of recursion (about 3 per parenthesis, 6 per package, 1 per unary operator or `if`; the limit for a stack of " +
+                          stackText(ParseStackBytes) + "); the text is not read";
+                break;
+            case NestingTooDeep::Tree:
+                message = "text too large for the stack: its parse tree is deeper than " + std::to_string(nestingLimits().tree) +
+                          " levels (a chain or sequence of about that many terms, or nested expressions; the limit for a stack of " +
+                          stackText(ParseStackBytes) + "); the text is not read";
+                break;
+            case NestingTooDeep::LookaheadDecision:
+                message = "look-ahead budget exceeded: one decision of the parser needs more than " + std::to_string(MaxPredictionWork) +
+                          " units of look-ahead work (a token read ahead counts 1, plus 1 for every open bracket, `if` or prefix operator); the text is not read";
+                break;
+            case NestingTooDeep::LookaheadText:
+                message = "look-ahead budget exceeded: the text needs more than " + std::to_string(LookaheadWorkPerToken) +
+                          " units of look-ahead work per token plus " + std::to_string(LookaheadWorkBase) +
+                          " (a token read ahead counts 1, plus 1 for every open bracket, `if` or prefix operator); the text is not read";
+                break;
+        }
+        return message;
+    }
+
+    /// Parses with the guards of the nesting and of the look-ahead; returns the tree, or the limit that the text exceeds in @p tooDeep. The
+    /// prediction caches of the language are emptied afterwards if the text was rejected, or needed an unusually long look-ahead, or the parse
+    /// was abandoned (deadline, cancellation).
+    template <class ParserType, class StartContext>
+    StartContext* parseGuarded(bool kerml, ParserType& parser, DeadlineTokenStream& tokens, antlr4::ANTLRErrorListener& errors,
+                                      StartContext* (ParserType::*start)(), const LookaheadTokenTypes& types,
+                                      const std::function<size_t(antlr4::tree::ParseTree*)>& sequenceLength, std::optional<NestingTooDeep>& tooDeep) {
+        const NestingLimits limits = nestingLimits();
+        NestingGuard guard(limits.recursion);
+        parser.addParseListener(&guard);
+        StartContext* tree = nullptr;
+        bool clean = false;
+        {
+            std::shared_lock<std::shared_mutex> parsing(predictionCacheLock(kerml));
+            try {
+                tokens.watchLookahead(lookaheadRoles(types));
+                tree = parseTwoStage(parser, tokens, errors, start);
+                tooDeep = findTooDeepNode(tree, limits.tree, sequenceLength);
+            } catch (const NestingTooDeep& where) {
+                tooDeep = where;
+            } catch (...) {
+                // (deadline, cancellation, ...: the look-ahead that was done so far stays in the caches, which is only worth emptying them if it
+                // was an unusual one: a service with tight deadlines must not clear them for every text that it abandons)
+                const bool unusual = tokens.maxPredictionSeen() > CleanupPredictionWork;
+                parser.removeParseListener(&guard);
+                if (unusual) {
+                    parsing.unlock();
+                    cleanPredictionCaches(parser, kerml);
+                }
+                throw;
+            }
+            clean = tooDeep.has_value() || tokens.maxPredictionSeen() > CleanupPredictionWork;
+        }
+        parser.removeParseListener(&guard);
+        if (clean) cleanPredictionCaches(parser, kerml);
+        return tree;
+    }
+
+    /// ANTLR messages can contain the whole list of expected tokens; they are cut to this many bytes (at a character boundary).
+    constexpr size_t MaxMessageLength = 200;
+
+    std::string shortened(const std::string& message) {
+        if (message.size() <= MaxMessageLength) return message;
+        size_t end = MaxMessageLength;
+        while (end > 0 && (static_cast<unsigned char>(message[end]) & 0xC0) == 0x80) --end;  // do not split a UTF-8 sequence
+        return message.substr(0, end) + "...";
+    }
+
+    // ---- diagrams (.sysmlg) ------------------------------------------------------------------------------------------------------
+
+    /// SysMLv2::Files::detail::setGraphicalPhaseHookForTesting(); empty outside of tests.
+    std::function<void(const char*)> GraphicalPhaseHook;
+    /// DiagramLookaheadAllowance, or what SysMLv2::Files::detail::setDiagramLookaheadAllowanceForTesting() set.
+    std::atomic<std::uint64_t> DiagramAllowance{DiagramLookaheadAllowance};
+
+    /// The end of one phase of reading a diagram: a stop that was requested during it is honoured before the next one starts.
+    void graphicalPhaseDone(const char* phase, const Interrupt& stop) {
+        if (GraphicalPhaseHook) GraphicalPhaseHook(phase);
+        stop.check();
+    }
+
+    /// The size the text of a diagram of @p diagramBytes may have (see Workspace.h).
+    size_t maximumLoweredSize(size_t diagramBytes) {
+        using SysMLv2::Files::GraphicalTextExpansion;
+        using SysMLv2::Files::GraphicalTextMinimum;
+        if (diagramBytes > std::numeric_limits<size_t>::max() / GraphicalTextExpansion) return std::numeric_limits<size_t>::max();
+        return std::max(diagramBytes * GraphicalTextExpansion, GraphicalTextMinimum);
+    }
+
+    /// readDiagram() with the guards of the textual parsers, on the calling thread (which must be the one of runOnLargeStack(): the graph is
+    /// built recursively, and the limits of the nesting follow the stack). The graphical parser has its own prediction caches; they are used
+    /// under the lock of SysML. Throws DeadlineReached and CancelReached.
+    SysMLv2::Files::Graphical::DiagramReadResult readGraphical(const std::string& text, const Interrupt& stop) {
+        namespace Graphical = SysMLv2::Files::Graphical;
+        using P = ::SysMLv2GraphicalParser;
+        const auto parse = [&stop](::SysMLv2GraphicalLexer& lexer, antlr4::ANTLRErrorListener& errors,
+                                   const std::function<void(P::Diagram_fileContext&)>& use) -> std::optional<Graphical::Diagnostic> {
+            DeadlineTokenStream tokens(&lexer, stop);
+            const std::uint64_t allowance = DiagramAllowance.load();
+            tokens.allowLookahead(allowance);
+            P parser(&tokens);
+            std::optional<NestingTooDeep> tooDeep;
+            P::Diagram_fileContext* tree = parseGuarded(false, parser, tokens, errors, &P::diagram_file,
+                LookaheadTokenTypes{{P::SYMBOL_ROUND_BRACKET_OPEN, P::SYMBOL_CURLY_BRACKET_OPEN, P::SYMBOL_SQUARE_BRACKET_OPEN},
+                                    {P::SYMBOL_ROUND_BRACKET_CLOSE, P::SYMBOL_CURLY_BRACKET_CLOSE, P::SYMBOL_SQUARE_BRACKET_CLOSE}, P::KEYWORD_IF, P::KEYWORD_ELSE,
+                                    {P::SYMBOL_PLUS, P::SYMBOL_MINUS}, {P::KEYWORD_NOT, P::SYMBOL_CONJUGATES},
+                                    {P::NAME, P::DECIMAL_VALUE, P::EXPONENTIAL_VALUE, P::STRING_VALUE, P::KEYWORD_TRUE, P::KEYWORD_FALSE, P::KEYWORD_NULL}},
+                [](antlr4::tree::ParseTree* node) -> size_t {
+                    auto* list = dynamic_cast<P::Sequence_expression_listContext*>(node);
+                    return list != nullptr ? list->owned_expression_member().size() : 0;
+                }, tooDeep);
+            if (tooDeep) {
+                std::string message = tooDeep->kind != NestingTooDeep::LookaheadText ? tooDeepMessage(*tooDeep) :
+                    "look-ahead budget exceeded: the diagram needs more than " + std::to_string(LookaheadWorkPerToken) +
+                    " units of look-ahead work per token plus " + std::to_string(LookaheadWorkBase) + " plus " + std::to_string(allowance) +
+                    " for a diagram (its parser needs work that grows with the square of the number of typed entries of one usage compartment); "
+                    "the text is not read";
+                return Graphical::Diagnostic{Graphical::DiagnosticCode::LimitExceeded, std::move(message),
+                                             static_cast<size_t>(std::max(tooDeep->line, 1)), static_cast<size_t>(std::max(tooDeep->column, 0))};
+            }
+            graphicalPhaseDone("parse", stop);
+            use(*tree);
+            return std::nullopt;
+        };
+        return Graphical::Detail::readDiagramWith(text, parse, [&stop](const char* phase) { graphicalPhaseDone(phase, stop); });
+    }
+
+    /// Runs @p function on a thread with a large stack; what it throws is rethrown on the calling thread.
+    void runGraphical(const std::function<void()>& function) {
+        std::exception_ptr failure;
+        runOnLargeStack([&] {
+            try {
+                function();
+            } catch (...) {
+                failure = std::current_exception();
+            }
+        });
+        if (failure) std::rethrow_exception(failure);
+    }
+
     bool endsWith(const std::string& text, const std::string& suffix) {
         return text.size() >= suffix.size() && text.compare(text.size() - suffix.size(), suffix.size(), suffix) == 0;
     }
@@ -600,6 +763,7 @@ namespace {
     SysMLv2::Files::SourceLanguage languageOf(const std::string& name) {
         using SysMLv2::Files::SourceLanguage;
         if (endsWith(name, ".kerml")) return SourceLanguage::KerML;
+        if (endsWith(name, ".sysmlg")) return SourceLanguage::SysMLGraphical;
         if (endsWith(name, ".kermlx") || endsWith(name, ".sysmlx") || endsWith(name, ".xmi")) return SourceLanguage::Xmi;
         return SourceLanguage::SysML;
     }
@@ -691,6 +855,8 @@ namespace SysMLv2::Files {
             ResolutionData data;
             std::vector<std::shared_ptr<KerML::Entities::Element>> topLevel;
             std::shared_ptr<KerML::Entities::Namespace> root;
+            /// Diagram sources: the SysML text the diagram was translated into (empty only if the diagram itself could not be read, validated or translated).
+            std::string loweredText;
             /// XMI sources: the document (ids, references) and the specializations it contributes to the name resolution as
             /// references that are resolved already (rebuilt by every resolve()).
             std::shared_ptr<XmiDocument> xmi;
@@ -805,6 +971,49 @@ namespace SysMLv2::Files {
             indexedSources = sources.size();
             replaced.clear();
             return *resolver;
+        }
+
+        // `import P::B;` where B is an alias that P declares imports the membership of the alias, not the one that owns the element that B stands
+        // for. The resolver only gives an import the element, so that the alias is looked for among the recorded ones: the alias of the last
+        // segment that is declared in the namespace of the qualification and stands for the imported element.
+        // Known limits (the resolver would have to hand out the membership it went through): an alias reached through a re-export or inherited,
+        // an unqualified `import B;`, and a package name that two sources declare keep the owning membership of the element.
+        void bindImportedAliases(const Detail::Resolver& index) {
+            // (by name and then by the namespace that declares the alias: an import looks at the aliases of its qualification only)
+            std::unordered_map<std::string, std::unordered_multimap<const KerML::Entities::Element*, const AliasRecord*>> aliases;
+            for (const auto& source : sources) {
+                for (const auto& alias : source->data.aliases) {
+                    if (!alias->membership || !alias->resolvedTarget) continue;
+                    if (!alias->name.empty()) aliases[alias->name].emplace(alias->owner.get(), alias.get());
+                    if (!alias->shortName.empty()) aliases[alias->shortName].emplace(alias->owner.get(), alias.get());
+                }
+            }
+            if (aliases.empty()) return;
+            for (const auto& source : sources) {
+                if (source->xmi) continue;   // (an XMI file names the imported membership itself)
+                for (const auto& record : source->data.imports) {
+                    const auto import = std::dynamic_pointer_cast<KerML::Entities::MembershipImport>(record->element);
+                    if (!import || !record->resolvedTarget) continue;
+                    // The "::" in front of the last segment; a "::" in a quoted name does not separate.
+                    const std::string& written = record->target;
+                    std::size_t separator = std::string::npos;
+                    bool quoted = false;
+                    for (std::size_t i = 0; i + 1 < written.size(); ++i) {
+                        if (quoted && written[i] == '\\') ++i;
+                        else if (written[i] == '\'') quoted = !quoted;
+                        else if (!quoted && written[i] == ':' && written[i + 1] == ':') separator = i++;
+                    }
+                    if (separator == std::string::npos) continue;
+                    const auto named = aliases.find(KerML::Names::unescapeName(written.substr(separator + 2)));
+                    if (named == aliases.end()) continue;
+                    const auto qualification = index.find(written.substr(0, separator), record->owner, ReferenceKind::Namespace);
+                    if (!qualification) continue;
+                    const auto [first, last] = named->second.equal_range(qualification.get());
+                    for (auto alias = first; alias != last; ++alias) {
+                        if (alias->second->resolvedTarget == record->resolvedTarget) import->setImportedMembership(alias->second->membership);
+                    }
+                }
+            }
         }
 
         /**
@@ -1341,16 +1550,6 @@ namespace SysMLv2::Files {
             return result;
         }
 
-        /// ANTLR messages can contain the whole list of expected tokens; they are cut to this many bytes (at a character boundary).
-        static constexpr size_t MaxMessageLength = 200;
-
-        static std::string shortened(const std::string& message) {
-            if (message.size() <= MaxMessageLength) return message;
-            size_t end = MaxMessageLength;
-            while (end > 0 && (static_cast<unsigned char>(message[end]) & 0xC0) == 0x80) --end;  // do not split a UTF-8 sequence
-            return message.substr(0, end) + "...";
-        }
-
         /// The type of a diagnosis of the parser's error listener as workspace error type.
         static ErrorType errorTypeOf(KerML::Parser::ErrorTypes type) {
             return type == KerML::Parser::KEYWORD_MISUSE ? ErrorType::KEYWORD_MISUSE : ErrorType::SYNTAX_ERROR;
@@ -1405,73 +1604,10 @@ namespace SysMLv2::Files {
             }
         }
 
-        /// The nesting that the parse running now may have: it depends on the stack that the parse runs on.
-        static NestingLimits nestingLimits() { return nestingLimitsFor(ParseStackBytes); }
-
         /// The error of a source whose text exceeds a limit (see nestingLimitsFor() and LookaheadWorkPerToken): nothing of it is read (the source has
         /// no elements). The message names the limit.
         static void reportTooDeep(Source& source, const NestingTooDeep& where) {
-            std::string message;
-            switch (where.kind) {
-                case NestingTooDeep::Recursion:
-                    message = "nesting too deep: the parser needs more than " + std::to_string(nestingLimits().recursion) +
-                              " levels of recursion (about 3 per parenthesis, 6 per package, 1 per unary operator or `if`; the limit for a stack of " +
-                              stackText(ParseStackBytes) + "); the text is not read";
-                    break;
-                case NestingTooDeep::Tree:
-                    message = "text too large for the stack: its parse tree is deeper than " + std::to_string(nestingLimits().tree) +
-                              " levels (a chain or sequence of about that many terms, or nested expressions; the limit for a stack of " +
-                              stackText(ParseStackBytes) + "); the text is not read";
-                    break;
-                case NestingTooDeep::LookaheadDecision:
-                    message = "look-ahead budget exceeded: one decision of the parser needs more than " + std::to_string(MaxPredictionWork) +
-                              " units of look-ahead work (a token read ahead counts 1, plus 1 for every open bracket, `if` or prefix operator); the text is not read";
-                    break;
-                case NestingTooDeep::LookaheadText:
-                    message = "look-ahead budget exceeded: the text needs more than " + std::to_string(LookaheadWorkPerToken) +
-                              " units of look-ahead work per token plus " + std::to_string(LookaheadWorkBase) +
-                              " (a token read ahead counts 1, plus 1 for every open bracket, `if` or prefix operator); the text is not read";
-                    break;
-            }
-            source.errors.push_back(makeError(ErrorType::SYNTAX_ERROR, message, where.line, where.column, source.name));
-        }
-
-        /// Parses with the guards of the nesting and of the look-ahead; returns the tree, or the limit that the text exceeds in @p tooDeep. The
-        /// prediction caches of the language are emptied afterwards if the text was rejected, or needed an unusually long look-ahead, or the parse
-        /// was abandoned (deadline, cancellation).
-        template <class ParserType, class StartContext>
-        static StartContext* parseGuarded(bool kerml, ParserType& parser, DeadlineTokenStream& tokens, antlr4::ANTLRErrorListener& errors,
-                                          StartContext* (ParserType::*start)(), const LookaheadTokenTypes& types,
-                                          const std::function<size_t(antlr4::tree::ParseTree*)>& sequenceLength, std::optional<NestingTooDeep>& tooDeep) {
-            const NestingLimits limits = nestingLimits();
-            NestingGuard guard(limits.recursion);
-            parser.addParseListener(&guard);
-            StartContext* tree = nullptr;
-            bool clean = false;
-            {
-                std::shared_lock<std::shared_mutex> parsing(predictionCacheLock(kerml));
-                try {
-                    tokens.watchLookahead(lookaheadRoles(types));
-                    tree = parseTwoStage(parser, tokens, errors, start);
-                    tooDeep = findTooDeepNode(tree, limits.tree, sequenceLength);
-                } catch (const NestingTooDeep& where) {
-                    tooDeep = where;
-                } catch (...) {
-                    // (deadline, cancellation, ...: the look-ahead that was done so far stays in the caches, which is only worth emptying them if it
-                    // was an unusual one: a service with tight deadlines must not clear them for every text that it abandons)
-                    const bool unusual = tokens.maxPredictionSeen() > CleanupPredictionWork;
-                    parser.removeParseListener(&guard);
-                    if (unusual) {
-                        parsing.unlock();
-                        cleanPredictionCaches(parser, kerml);
-                    }
-                    throw;
-                }
-                clean = tooDeep.has_value() || tokens.maxPredictionSeen() > CleanupPredictionWork;
-            }
-            parser.removeParseListener(&guard);
-            if (clean) cleanPredictionCaches(parser, kerml);
-            return tree;
+            source.errors.push_back(makeError(ErrorType::SYNTAX_ERROR, tooDeepMessage(where), where.line, where.column, source.name));
         }
 
         void parseKerML(std::shared_ptr<Source> source, const std::string& text) {
@@ -1567,6 +1703,41 @@ namespace SysMLv2::Files {
             }
         }
 
+        /// A diagram (.sysmlg): read, validated and translated into SysML text, which parseSysML() reads (called directly: the name of the source
+        /// must not choose the language again). Every position is the one in the diagram. The deadline and the cancellation are checked after
+        /// every phase.
+        void parseSysMLGraphical(std::shared_ptr<Source> source, const std::string& text) {
+            const Interrupt stop = interrupt();
+            try {
+                const Graphical::DiagramReadResult read = readGraphical(text, stop);
+                auto lowered = Graphical::Detail::lowerSource(read, source->name, source->errors, maximumLoweredSize(text.size()), &shortened);
+                graphicalPhaseDone("lower", stop);
+                if (!lowered) return;
+                parseSysML(source, lowered->text);
+                Graphical::Detail::mapToDiagram(lowered->positions, source->errors, source->data, [&stop] {
+                    graphicalPhaseDone("mapping", stop);
+                });
+                graphicalPhaseDone("map", stop);
+                source->loweredText = std::move(lowered->text);
+            } catch (const DeadlineReached&) {
+                throw;
+            } catch (const CancelReached&) {
+                throw;
+            } catch (const std::exception& ex) {
+                failGraphical(*source, std::string("internal: ") + ex.what());
+            } catch (...) {
+                failGraphical(*source, "internal: unknown exception while reading the diagram");
+            }
+        }
+
+        /// The source of a diagram that could not be handled: nothing of it is kept but the one internal error.
+        static void failGraphical(Source& source, const std::string& message) {
+            source.elements.clear();
+            source.data = ResolutionData();
+            source.loweredText.clear();
+            source.errors.assign(1, makeError(ErrorType::INTERNAL_ERROR, message, -1, -1, source.name));
+        }
+
         void readXmi(std::shared_ptr<Source> source, const std::string& text) {
             const Interrupt stop = interrupt();
             const std::function<void()> check = stop.active() ? std::function<void()>([stop] { stop.check(); }) : std::function<void()>();
@@ -1623,6 +1794,8 @@ namespace SysMLv2::Files {
                 readXmi(source, text);
             } else if (source->language == SourceLanguage::KerML) {
                 parseKerML(source, text);
+            } else if (source->language == SourceLanguage::SysMLGraphical) {
+                parseSysMLGraphical(source, text);
             } else {
                 parseSysML(source, text);
             }
@@ -1638,7 +1811,9 @@ namespace SysMLv2::Files {
         /// again by resolve(), after which the ids are final. The ids that are assigned before are only good for a source that is not shared yet. This happens
         /// before anything indexes the elements by their ids: the workspace does not, and its users get the elements from it.
         static void assignLibraryIds(Source& source, const std::string& vendorBase, std::set<boost::uuids::uuid>& taken) {
-            if (source.language != SourceLanguage::KerML && source.language != SourceLanguage::SysML) return;
+            // (only top-level library packages get such ids; a diagram cannot declare one today - there is no node of a library package, and its textual
+            // entries are members of a node - so SysMLGraphical is listed only so that it is treated like SysML if that changes)
+            if (source.language != SourceLanguage::KerML && source.language != SourceLanguage::SysML && source.language != SourceLanguage::SysMLGraphical) return;
             const auto language = source.language == SourceLanguage::KerML ? KerML::Entities::LibraryLanguage::KerML : KerML::Entities::LibraryLanguage::SysML;
             std::vector<KerML::Entities::Element*> assigned;
             for (const auto& element : source.topLevel) {
@@ -1835,7 +2010,8 @@ namespace SysMLv2::Files {
         for (fs::recursive_directory_iterator it(directory, ec), end; !ec && it != end; it.increment(ec)) {
             if (!it->is_regular_file(ec)) continue;
             const auto extension = it->path().extension().string();
-            if (extension == ".kerml" || extension == ".sysml" || extension == ".kermlx" || extension == ".sysmlx" || extension == ".xmi") {
+            if (extension == ".kerml" || extension == ".sysml" || extension == ".kermlx" || extension == ".sysmlx" || extension == ".xmi" ||
+                extension == ".sysmlg") {
                 files.push_back(it->path().string());
             }
         }
@@ -1897,6 +2073,7 @@ namespace SysMLv2::Files {
                 resolverInUse = &impl_->updatedResolver();
                 try {
                     resolverInUse->run(all, stop.active() ? std::function<bool()>([stop] { return stop.shouldStop(); }) : std::function<bool()>());
+                    impl_->bindImportedAliases(*resolverInUse);
                 } catch (const Detail::ResolveDeadlineReached&) {
                     impl_->resetResolver();   // what was resolved stays resolved; the unresolved list is not updated
                     if (stop.isCancelled()) throw ParseCancelled();
@@ -2448,6 +2625,10 @@ namespace SysMLv2::Files {
         return names;
     }
 
+    const std::string& Workspace::loweredText(size_t source) const {
+        return impl_->sources.at(source)->loweredText;
+    }
+
     std::vector<std::string> Workspace::referencedFiles(size_t source) const {
         const auto& xmi = impl_->sources.at(source)->xmi;
         return xmi ? xmi->referencedFiles() : std::vector<std::string>();
@@ -2471,7 +2652,43 @@ namespace SysMLv2::Files {
     }
 }
 
+namespace SysMLv2::Files::Graphical::Detail {
+    DiagramReadResult readDiagramGuarded(const std::string& text) {
+        DiagramReadResult result;
+        try {
+            runGraphical([&] { result = readGraphical(text, Interrupt{}); });
+        } catch (const std::exception& ex) {
+            result = DiagramReadResult();
+            result.diagnostics.push_back({DiagnosticCode::InternalError, std::string("internal: ") + ex.what(), 1, 0});
+        }
+        return result;
+    }
+
+    std::pair<std::string, std::vector<std::shared_ptr<ParserError>>> lowerDiagramTextGuarded(const std::string& text,
+                                                                                              const std::string& sourceName) {
+        std::pair<std::string, std::vector<std::shared_ptr<ParserError>>> result;
+        try {
+            runGraphical([&] {
+                const DiagramReadResult read = readGraphical(text, Interrupt{});
+                auto lowered = lowerSource(read, sourceName, result.second, maximumLoweredSize(text.size()), &shortened);
+                if (lowered) result.first = std::move(lowered->text);
+            });
+        } catch (const std::exception& ex) {
+            result.first.clear();
+            result.second.assign(1, std::make_shared<ParserError>(boost::uuids::random_generator()(), "", ErrorType::INTERNAL_ERROR,
+                                                                  std::string("internal: ") + ex.what(), -1, -1, sourceName));
+        }
+        return result;
+    }
+}
+
 namespace SysMLv2::Files::detail {
+    void setGraphicalPhaseHookForTesting(std::function<void(const char*)> hook) { GraphicalPhaseHook = std::move(hook); }
+
+    void setDiagramLookaheadAllowanceForTesting(std::optional<std::uint64_t> units) {
+        DiagramAllowance.store(units.value_or(DiagramLookaheadAllowance));
+    }
+
     void setParseStackForTesting(bool inlineParsing, size_t stackBytes) {
         ForceInlineParsing.store(inlineParsing);
         ForcedParseStack.store(stackBytes);
